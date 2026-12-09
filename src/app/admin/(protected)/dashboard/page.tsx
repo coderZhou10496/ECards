@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requirePageAdmin } from "@/server/auth/guard";
 import { getSummary } from "@/server/services/dashboard.service";
 
@@ -55,8 +56,24 @@ export default async function DashboardPage() {
         )}
 
         <p className="text-muted/80 mt-4 text-[11px] leading-6">
-          草稿 {summary.draftPages} 张。客户、订单、网页与素材管理将在下一阶段接入本导航。
+          草稿 {summary.draftPages} 张。客户、订单与网页已接入侧边导航；发布与到期拦截在阶段 6
+          开放。
         </p>
+
+        <div className="mt-4 flex flex-wrap gap-2 text-xs">
+          <Link href="/admin/customers" className="text-rose-deep underline">
+            客户管理
+          </Link>
+          <Link href="/admin/orders" className="text-rose-deep underline">
+            订单管理
+          </Link>
+          <Link href="/admin/pages" className="text-rose-deep underline">
+            网页管理
+          </Link>
+          <Link href="/admin/audit-logs" className="text-rose-deep underline">
+            操作日志
+          </Link>
+        </div>
       </section>
     </div>
   );

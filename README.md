@@ -33,7 +33,7 @@ npm run db:seed
 npm run dev
 ```
 
-打开 http://localhost:3000 查看站点首页，后台入口 `/admin/login`（阶段 3 交付）。
+打开 http://localhost:3000 查看站点首页，后台入口 `/admin/login`（阶段 3 交付；客户 / 订单 / 网页 / 模板 / 日志见阶段 4）。
 
 ## 常用脚本
 

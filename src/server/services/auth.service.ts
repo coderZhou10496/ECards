@@ -14,9 +14,10 @@ import type { AuthContext } from "@/server/auth/guard";
 import { prisma } from "@/server/db";
 import { AppError, Errors } from "@/server/utils/errors";
 import { logger } from "@/server/utils/logger";
+import type { RequestMeta } from "@/server/utils/request";
 import { AUDIT_ACTIONS, writeAudit } from "./audit.service";
 
-export type RequestMeta = { ip: string; userAgent: string };
+export type { RequestMeta };
 
 export type LoginResult = {
   admin: { id: string; username: string; displayName: string | null; mustChangePassword: boolean };

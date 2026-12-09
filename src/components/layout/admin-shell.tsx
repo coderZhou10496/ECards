@@ -3,13 +3,29 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { KeyRound, LayoutDashboard, LogOut, Menu, X } from "lucide-react";
+import {
+  Globe,
+  KeyRound,
+  LayoutDashboard,
+  LayoutTemplate,
+  LogOut,
+  Menu,
+  ReceiptText,
+  ScrollText,
+  Users,
+  X,
+} from "lucide-react";
 import { ApiError, apiRequest } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import type { CurrentAdmin } from "@/types/api";
 
 const NAV_ITEMS = [
   { href: "/admin/dashboard", label: "数据概览", icon: LayoutDashboard },
+  { href: "/admin/customers", label: "客户", icon: Users },
+  { href: "/admin/orders", label: "订单", icon: ReceiptText },
+  { href: "/admin/pages", label: "网页", icon: Globe },
+  { href: "/admin/templates", label: "模板", icon: LayoutTemplate },
+  { href: "/admin/audit-logs", label: "操作日志", icon: ScrollText },
   { href: "/admin/change-password", label: "账号安全", icon: KeyRound },
 ] as const;
 
@@ -50,7 +66,7 @@ export function AdminShell({
   }
 
   const nav = (
-    <nav className="mt-6 flex-1 space-y-1 px-3">
+    <nav className="mt-6 flex-1 space-y-1 overflow-y-auto px-3">
       {NAV_ITEMS.map((item) => {
         const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
         const Icon = item.icon;

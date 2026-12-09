@@ -60,3 +60,23 @@ export const PAGINATION = {
   defaultPageSize: 20,
   maxPageSize: 100,
 } as const;
+
+/** 操作日志动作的中文说明（未登记的动作直接展示原始码，便于排障） */
+export const AUDIT_ACTION_LABELS: Record<string, string> = {
+  LOGIN_SUCCESS: "登录成功",
+  LOGIN_FAILED: "登录失败",
+  LOGIN_LOCKED: "账号锁定",
+  LOGOUT: "退出登录",
+  PASSWORD_CHANGED: "修改密码",
+  PASSWORD_CHANGE_FAILED: "修改密码失败",
+  CUSTOMER_CREATED: "新建客户",
+  CUSTOMER_UPDATED: "编辑客户",
+  ORDER_CREATED: "创建订单",
+  ORDER_UPDATED: "修改订单",
+  ORDER_STATUS_CHANGED: "订单状态变更",
+  TEMPLATE_STATUS_CHANGED: "模板启停",
+  PAGE_CREATED: "创建网页",
+  PAGE_CONFIG_UPDATED: "保存网页配置",
+  ASSET_UPLOADED: "上传素材",
+  ASSET_DELETED: "删除素材",
+};

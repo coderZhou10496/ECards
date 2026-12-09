@@ -370,6 +370,34 @@ model AuditLog {
   @@map("audit_logs")
 }
 
+// ----------------------------- 幂等键 -----------------------------
+// 用于「创建订单」等可能重复提交的写接口：同一管理员 + 同一 scope + 同一 key
+// 只执行一次，重复请求直接返回首次结果；内容不一致则报 409。
+
+model IdempotencyKey {
+  id String @id @default(cuid())
+  /// 幂等范围，例如 orders:create
+  scope  String @db.VarChar(48)
+  /// 客户端生成的幂等键（限制字符集与长度，禁止写入任意内容）
+  key    String @db.VarChar(64)
+  adminId String?
+
+  /// 请求体摘要（sha256），用于识别「同 key 不同内容」的误用
+  requestHash String @db.VarChar(64)
+  /// 首次成功的结果快照，重复请求直接复用
+  responseJson Json?
+  /// 首次成功创建的资源 ID，便于排障
+  resourceId String? @db.VarChar(32)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  /// 过期后可被清理，避免无限增长
+  expiresAt DateTime @db.Timestamptz(3)
+
+  @@unique([scope, key])
+  @@index([expiresAt])
+  @@map("idempotency_keys")
+}
+
 // ----------------------------- 系统配置 -----------------------------
 
 model SystemSetting {

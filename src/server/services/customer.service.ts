@@ -1,0 +1,203 @@
+import "server-only";
+import type { CustomerCreateInput, CustomerUpdateInput } from "@/lib/validators/customer.schema";
+import type { AuthContext } from "@/server/auth/guard";
+import type { Prisma } from "@/server/db";
+import { prisma } from "@/server/db";
+import { assertPermission } from "@/server/policies/roles";
+import { AUDIT_ACTIONS, writeAudit } from "@/server/services/audit.service";
+import { mapCustomer, mapOrderListItem } from "@/server/mappers/business";
+import { Errors } from "@/server/utils/errors";
+import { buildPageResult, type Pagination } from "@/server/utils/pagination";
+import type { RequestMeta } from "@/server/utils/request";
+import type { CustomerDetail, CustomerDto, CustomerListItem } from "@/types/api";
+
+const customerSelect = {
+  id: true,
+  name: true,
+  phone: true,
+  wechat: true,
+  note: true,
+  createdAt: true,
+  updatedAt: true,
+} satisfies Prisma.CustomerSelect;
+
+/** 客户列表：仅未软删记录，支持称呼/手机号/微信模糊搜索 */
+export async function listCustomers(
+  query: { q?: string },
+  pagination: Pagination,
+): Promise<{
+  items: CustomerListItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}> {
+  const where: Prisma.CustomerWhereInput = {
+    deletedAt: null,
+    ...(query.q
+      ? {
+          OR: [
+            { name: { contains: query.q, mode: "insensitive" as const } },
+            { phone: { contains: query.q } },
+            { wechat: { contains: query.q } },
+          ],
+        }
+      : {}),
+  };
+
+  const [rows, total] = await Promise.all([
+    prisma.customer.findMany({
+      where,
+      select: {
+        ...customerSelect,
+        _count: { select: { orders: true } },
+        orders: { select: { createdAt: true }, orderBy: { createdAt: "desc" }, take: 1 },
+      },
+      orderBy: { createdAt: "desc" },
+      skip: pagination.skip,
+      take: pagination.take,
+    }),
+    prisma.customer.count({ where }),
+  ]);
+
+  const items: CustomerListItem[] = rows.map((row) => ({
+    ...mapCustomer(row),
+    orderCount: row._count.orders,
+    lastOrderAt: row.orders[0]?.createdAt.toISOString() ?? null,
+  }));
+
+  return buildPageResult(items, total, pagination);
+}
+
+/** 下拉选项：新建订单/网页时选择客户（MVP 数据量小，上限 200 条） */
+export async function listCustomerOptions(limit = 200): Promise<{ id: string; name: string }[]> {
+  return prisma.customer.findMany({
+    where: { deletedAt: null },
+    select: { id: true, name: true },
+    orderBy: { createdAt: "desc" },
+    take: limit,
+  });
+}
+
+/** 客户详情：附带最近订单，供后台直接看业务全貌 */
+export async function getCustomerDetail(id: string): Promise<CustomerDetail> {
+  const row = await prisma.customer.findFirst({
+    where: { id, deletedAt: null },
+    select: {
+      ...customerSelect,
+      orders: {
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          orderNo: true,
+          status: true,
+          amountCents: true,
+          packageDays: true,
+          title: true,
+          createdAt: true,
+          customer: { select: { id: true, name: true } },
+          page: { select: { id: true, slug: true, status: true } },
+        },
+      },
+      _count: { select: { orders: true } },
+    },
+  });
+
+  if (!row) throw Errors.notFound("客户不存在或已删除");
+
+  return {
+    ...mapCustomer(row),
+    orderCount: row._count.orders,
+    orders: row.orders.map(mapOrderListItem),
+  };
+}
+
+export async function createCustomer(
+  context: AuthContext,
+  input: CustomerCreateInput,
+  meta: RequestMeta,
+): Promise<CustomerDto> {
+  assertPermission(context.admin.role, "customer:write");
+
+  const customer = await prisma.$transaction(async (tx) => {
+    const created = await tx.customer.create({
+      data: {
+        name: input.name,
+        phone: input.phone ?? null,
+        wechat: input.wechat ?? null,
+        note: input.note ?? null,
+      },
+      select: customerSelect,
+    });
+
+    await writeAudit(
+      {
+        actorId: context.admin.id,
+        actorName: context.admin.username,
+        action: AUDIT_ACTIONS.CUSTOMER_CREATED,
+        targetType: "CUSTOMER",
+        targetId: created.id,
+        ip: meta.ip,
+        userAgent: meta.userAgent,
+        metadata: { name: created.name },
+      },
+      tx,
+    );
+
+    return created;
+  });
+
+  return mapCustomer(customer);
+}
+
+export async function updateCustomer(
+  context: AuthContext,
+  id: string,
+  input: CustomerUpdateInput,
+  meta: RequestMeta,
+): Promise<CustomerDto> {
+  assertPermission(context.admin.role, "customer:write");
+
+  const existing = await prisma.customer.findFirst({
+    where: { id, deletedAt: null },
+    select: customerSelect,
+  });
+  if (!existing) throw Errors.notFound("客户不存在或已删除");
+
+  const changed: string[] = [];
+  for (const key of ["name", "phone", "wechat", "note"] as const) {
+    if (input[key] !== undefined && input[key] !== existing[key]) changed.push(key);
+  }
+  if (changed.length === 0) throw Errors.validation(undefined, "内容没有变化");
+
+  const customer = await prisma.$transaction(async (tx) => {
+    const updated = await tx.customer.update({
+      where: { id },
+      data: {
+        ...(input.name !== undefined ? { name: input.name } : {}),
+        ...(input.phone !== undefined ? { phone: input.phone } : {}),
+        ...(input.wechat !== undefined ? { wechat: input.wechat } : {}),
+        ...(input.note !== undefined ? { note: input.note } : {}),
+      },
+      select: customerSelect,
+    });
+
+    await writeAudit(
+      {
+        actorId: context.admin.id,
+        actorName: context.admin.username,
+        action: AUDIT_ACTIONS.CUSTOMER_UPDATED,
+        targetType: "CUSTOMER",
+        targetId: id,
+        ip: meta.ip,
+        userAgent: meta.userAgent,
+        metadata: { changedFields: changed.join(",") },
+      },
+      tx,
+    );
+
+    return updated;
+  });
+
+  return mapCustomer(customer);
+}
