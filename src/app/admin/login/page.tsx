@@ -33,7 +33,7 @@ export default async function AdminLoginPage() {
         </div>
 
         <p className="text-muted mt-6 text-center text-[11px] leading-5">
-          短时间内多次密码错误会暂时限制登录，稍后再试即可
+          忘记密码请联系负责人重置
         </p>
       </div>
     </main>

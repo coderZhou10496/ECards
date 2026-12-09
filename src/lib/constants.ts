@@ -7,7 +7,7 @@ export const SESSION_COOKIE_NAME = "ecards_session";
 export const CSRF_COOKIE_NAME = "ecards_csrf";
 export const CSRF_HEADER_NAME = "x-csrf-token";
 
-/** 登录保护：同一 IP + 账号 10 分钟内最多 5 次失败（进程内滑动窗口，不做账号锁定） */
+/** 登录频率阈值：同一 IP + 账号 10 分钟内超过 5 次失败会记日志（仅统计，不拦截） */
 export const LOGIN_RATE_LIMIT = {
   maxAttempts: 5,
   windowMs: 10 * 60 * 1000,

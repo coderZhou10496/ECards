@@ -117,26 +117,31 @@ describe("登录与会话（数据库集成）", () => {
     expect(message).toBe("账号或密码不正确");
   });
 
-  it("连续 5 次密码错误不锁定账号，正确密码仍可登录", async () => {
-    for (let attempt = 1; attempt <= 5; attempt += 1) {
+  it("连续密码错误既不锁号也不限流，正确密码仍可登录", async () => {
+    // 同一 IP 连续 6 次错误，超过「10 分钟 5 次」的统计阈值
+    for (let attempt = 1; attempt <= 6; attempt += 1) {
       await expect(
-        authService.login(
-          { username: FAIL_USER, password: `bad-${attempt}` },
-          meta(`10.10.1.${attempt}`),
-        ),
+        authService.login({ username: FAIL_USER, password: `bad-${attempt}` }, meta("10.10.7.7")),
       ).rejects.toMatchObject({ code: "UNAUTHENTICATED", status: 401 });
     }
 
     const afterFailures = await prisma.admin.findUnique({ where: { username: FAIL_USER } });
-    expect(afterFailures?.failedLoginCount).toBeGreaterThanOrEqual(5);
+    expect(afterFailures?.failedLoginCount).toBeGreaterThanOrEqual(6);
     expect(afterFailures?.lockedUntil).toBeNull();
 
-    // 换 IP 绕开进程内限流，验证账号本身没有被锁
+    // 同一 IP 继续用正确密码登录，不受频率统计影响
     const result = await authService.login(
       { username: FAIL_USER, password: PASSWORD },
-      meta("10.10.9.9"),
+      meta("10.10.7.7"),
     );
     expect(result.admin.username).toBe(FAIL_USER);
+
+    // 超阈值的失败仍要进审计，并带 overRateLimit 标记，便于事后排查
+    const audit = await prisma.auditLog.findFirst({
+      where: { actorId: afterFailures?.id, action: "LOGIN_FAILED" },
+      orderBy: { createdAt: "desc" },
+    });
+    expect((audit?.metadata as { overRateLimit?: boolean } | null)?.overRateLimit).toBe(true);
   });
 
   it("登录成功后清空失败计数", async () => {

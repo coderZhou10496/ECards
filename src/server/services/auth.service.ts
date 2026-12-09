@@ -12,7 +12,7 @@ import {
 } from "@/server/auth/session";
 import type { AuthContext } from "@/server/auth/guard";
 import { prisma } from "@/server/db";
-import { AppError, Errors } from "@/server/utils/errors";
+import { Errors } from "@/server/utils/errors";
 import { logger } from "@/server/utils/logger";
 import type { RequestMeta } from "@/server/utils/request";
 import { AUDIT_ACTIONS, writeAudit } from "./audit.service";
@@ -33,25 +33,23 @@ function getDummyHash(): Promise<string> {
 
 /**
  * 管理员登录。
- * 失败处理顺序：来源限流 → 密码校验，错误文案对外统一。
- * 注意：密码错误不做账号级锁定，只累计 failedLoginCount 供排查；防爆破依赖进程内限流。
+ * 失败处理顺序：频率统计（仅记录）→ 密码校验，错误文案对外统一。
+ * 注意：密码错误不做账号级锁定、也不做频率拦截，只累计 failedLoginCount 与审计日志，便于事后排查。
  */
 export async function login(input: LoginInput, meta: RequestMeta): Promise<LoginResult> {
   const username = input.username.trim();
   const limiterKey = `login:${meta.ip}:${username.toLowerCase()}`;
 
+  // 频率超阈值只记日志、不拦截：登录照常走密码校验，避免商家自己或换设备时被挡在门外
   const limit = consume(limiterKey, LOGIN_RATE_LIMIT.maxAttempts, LOGIN_RATE_LIMIT.windowMs);
-  if (!limit.allowed) {
-    await writeAudit({
-      action: AUDIT_ACTIONS.LOGIN_FAILED,
-      targetType: "ADMIN",
-      targetId: null,
-      result: "FAILURE",
+  const overRateLimit = !limit.allowed;
+  if (overRateLimit) {
+    logger.warn("登录尝试频率超过阈值（仅记录，不拦截）", {
       ip: meta.ip,
-      userAgent: meta.userAgent,
-      metadata: { username, reason: "RATE_LIMITED" },
+      username,
+      maxAttempts: LOGIN_RATE_LIMIT.maxAttempts,
+      windowMs: LOGIN_RATE_LIMIT.windowMs,
     });
-    throw new AppError("RATE_LIMITED", `尝试次数过多，请 ${limit.retryAfterSeconds} 秒后再试`);
   }
 
   const admin = await prisma.admin.findUnique({ where: { username } });
@@ -77,7 +75,7 @@ export async function login(input: LoginInput, meta: RequestMeta): Promise<Login
       result: "FAILURE",
       ip: meta.ip,
       userAgent: meta.userAgent,
-      metadata: { username, reason: "INVALID_CREDENTIALS" },
+      metadata: { username, reason: "INVALID_CREDENTIALS", overRateLimit },
     });
 
     throw Errors.unauthenticated("账号或密码不正确");
