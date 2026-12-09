@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+/* ============================================================
+   时屿 · 设计令牌
+   浪漫、克制、现代：暖纸色底 + 低饱和玫瑰主色 + 香槟金点缀
+   ============================================================ */
+@theme {
+  --color-paper: #fdfbf9;
+  --color-paper-deep: #f6efea;
+  --color-ink: #221e1f;
+  --color-ink-soft: #4a4243;
+  --color-muted: #7a6f6c;
+  --color-line: #e8ddd6;
+  --color-rose: #b96a74;
+  --color-rose-deep: #96505a;
+  --color-rose-soft: #f4e4e4;
+  --color-gold: #c9a063;
+
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+    "Source Han Sans SC", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-serif: "Songti SC", "Source Han Serif SC", "Noto Serif CJK SC", "STSong", Georgia, serif;
+
+  --radius-card: 1.25rem;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    /* 移动端优先：禁止横向溢出，配合各页面自身布局 */
+    overflow-x: hidden;
+  }
+
+  ::selection {
+    background-color: var(--color-rose-soft);
+    color: var(--color-rose-deep);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-rose);
+    outline-offset: 2px;
+  }
+}
+
+/* 尊重「减少动态效果」偏好：全局降级动画与过渡 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

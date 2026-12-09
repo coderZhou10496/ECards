@@ -1,0 +1,42 @@
+# dependencies
+node_modules/
+.pnp
+.pnp.*
+
+# next.js
+/.next/
+/out/
+/build
+next-env.d.ts
+*.tsbuildinfo
+
+# production
+/dist
+
+# env（真实密钥禁止入库）
+.env
+.env.*
+!.env.example
+
+# prisma 生成产物（由 prisma generate 重建，不入库）
+/src/server/db/generated/
+
+# 本地存储驱动目录
+/.storage/
+
+# 测试与覆盖率
+/coverage/
+/playwright-report/
+/test-results/
+/blob-report/
+/playwright/.cache/
+
+# 系统与编辑器
+.DS_Store
+*.pem
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.idea/
+.vscode/*
+!.vscode/extensions.json

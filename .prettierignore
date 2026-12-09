@@ -1,0 +1,9 @@
+# 文档不参与代码格式化，避免改动需求原文
+*.md
+docs/**
+
+# 生成物与依赖
+node_modules
+.next
+src/server/db/generated
+package-lock.json

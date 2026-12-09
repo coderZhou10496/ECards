@@ -1,0 +1,385 @@
+// ============================================================================
+// 时屿 · 专属纪念网页平台 —— 数据库 Schema
+// Prisma ORM 7 / PostgreSQL 17
+// 约定：主键 cuid，金额用「分」，时间一律 timestamptz，状态一律枚举
+// ============================================================================
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/server/db/generated"
+}
+
+// Prisma 7 起不再允许在 schema 中写 url，连接串统一由 prisma.config.ts 提供；
+// 运行时的数据库连接由 @prisma/adapter-pg 传入（见 src/server/db/client.ts）
+datasource db {
+  provider = "postgresql"
+}
+
+// ------------------------------- 枚举 -------------------------------
+
+enum AdminRole {
+  OWNER // 负责人：全部权限
+  OPERATOR // 运营：业务读写（MVP 暂只有一个 OWNER 账号，角色留着扩展）
+  VIEWER // 只读
+}
+
+enum AdminStatus {
+  ACTIVE
+  DISABLED
+}
+
+/// 订单状态（规范 3.6 的 9 种状态）
+enum OrderStatus {
+  PENDING // 待处理
+  ASSET_PENDING // 待收集素材
+  ASSET_COLLECTED // 素材已收集
+  PRODUCING // 制作中
+  REVIEWING // 待审核
+  TO_DELIVER // 待交付
+  COMPLETED // 已完成
+  CANCELLED // 已取消
+  AFTER_SALES // 售后处理中
+}
+
+/// 网页状态：PRD 四状态 + 商家「暂停」
+enum PageStatus {
+  DRAFT // 草稿
+  PUBLISHED // 已发布
+  PAUSED // 已暂停
+  EXPIRED // 已到期
+  ARCHIVED // 已归档
+}
+
+enum ThemeType {
+  LOVE
+  BIRTHDAY
+  CHRISTMAS
+  NEW_YEAR
+  PROPOSAL
+  WEDDING
+}
+
+enum TemplateStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum AssetKind {
+  IMAGE
+  AUDIO
+}
+
+enum AuditResult {
+  SUCCESS
+  FAILURE
+}
+
+// --------------------------- 管理员与会话 ---------------------------
+
+model Admin {
+  id       String      @id @default(cuid())
+  username String      @unique @db.VarChar(64)
+  /// Argon2id 哈希，永不存明文
+  passwordHash String  @db.VarChar(255)
+  displayName  String? @db.VarChar(64)
+  role         AdminRole   @default(OPERATOR)
+  status       AdminStatus @default(ACTIVE)
+
+  /// 首次登录强制改密（初始密码来自环境变量）
+  mustChangePassword Boolean   @default(true)
+  passwordChangedAt  DateTime? @db.Timestamptz(3)
+
+  /// 登录失败保护
+  failedLoginCount Int       @default(0)
+  lockedUntil      DateTime? @db.Timestamptz(3)
+  lastLoginAt      DateTime? @db.Timestamptz(3)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  sessions       Session[]
+  ordersCreated  Order[]      @relation("OrderCreatedBy")
+  pagesCreated   CustomPage[] @relation("PageCreatedBy")
+  assetsUploaded Asset[]      @relation("AssetUploadedBy")
+  renewals       Renewal[]    @relation("RenewalOperator")
+  auditLogs      AuditLog[]   @relation("AuditActor")
+
+  @@index([status])
+  @@map("admins")
+}
+
+model Session {
+  id     String @id @default(cuid())
+  adminId String
+  /// Cookie 放明文随机串，库里只存 SHA-256，库泄露也无法冒用
+  tokenHash String   @unique @db.VarChar(64)
+  expiresAt DateTime @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+  lastSeenAt DateTime @default(now()) @db.Timestamptz(3)
+  ip         String?  @db.VarChar(45)
+  userAgent  String?  @db.VarChar(255)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  admin Admin @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId, expiresAt])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+// ------------------------------- 客户 -------------------------------
+
+model Customer {
+  id     String  @id @default(cuid())
+  /// 商家内部称呼/备注名
+  name   String  @db.VarChar(64)
+  phone  String? @db.VarChar(20)
+  wechat String? @db.VarChar(64)
+  note   String? @db.Text
+
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @db.Timestamptz(3)
+  deletedAt DateTime? @db.Timestamptz(3)
+
+  orders Order[]
+  pages  CustomPage[]
+  assets Asset[]
+
+  @@index([name])
+  @@index([phone])
+  @@index([deletedAt])
+  @@map("customers")
+}
+
+// ------------------------------- 订单 -------------------------------
+
+model Order {
+  id      String @id @default(cuid())
+  /// 对外订单号：SY + yyyyMMdd + 6 位随机 base32
+  orderNo String @unique @db.VarChar(32)
+
+  customerId String
+  status     OrderStatus @default(PENDING)
+  /// 金额（分），由后台手工录入
+  amountCents Int    @default(0)
+  currency    String @default("CNY") @db.Char(3)
+  /// 套餐天数快照（30/90/365 或自定义）
+  packageDays Int?
+  title       String? @db.VarChar(120)
+  note        String? @db.Text
+
+  createdById String?
+  confirmedAt DateTime? @db.Timestamptz(3)
+  deliveredAt DateTime? @db.Timestamptz(3)
+  completedAt DateTime? @db.Timestamptz(3)
+  cancelledAt DateTime? @db.Timestamptz(3)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  customer  Customer     @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  createdBy Admin?       @relation("OrderCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  page      CustomPage?
+
+  @@index([customerId])
+  @@index([status, createdAt])
+  @@index([createdAt])
+  @@map("orders")
+}
+
+// ---------------------------- 模板与版本 ----------------------------
+
+model Template {
+  id          String         @id @default(cuid())
+  /// 模板编码，如 love-v1
+  code        String         @unique @db.VarChar(48)
+  name        String         @db.VarChar(64)
+  theme       ThemeType
+  description String?        @db.Text
+  status      TemplateStatus @default(ACTIVE)
+  /// 当前推荐版本号（权威版本在 TemplateVersion）
+  latestVersion Int          @default(1)
+  previewKey    String?      @db.VarChar(255)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  versions TemplateVersion[]
+  pages    CustomPage[]
+
+  @@index([theme, status])
+  @@map("templates")
+}
+
+model TemplateVersion {
+  id         String @id @default(cuid())
+  templateId String
+  version    Int
+  /// 该版本 config 的结构说明（供后台渲染表单与校验）
+  schema        Json @default("{}")
+  /// 新建页面的默认 config 深拷贝来源
+  defaultConfig Json @default("{}")
+  changelog     String? @db.Text
+
+  publishedAt DateTime @default(now()) @db.Timestamptz(3)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  template Template     @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  pages    CustomPage[]
+
+  @@unique([templateId, version])
+  @@index([templateId])
+  @@map("template_versions")
+}
+
+// --------------------------- 客户专属网页 ---------------------------
+
+model CustomPage {
+  id    String @id @default(cuid())
+  /// 公开访问标识：22 位 base62 随机串，不可推测
+  slug  String @unique @db.VarChar(32)
+  title String @db.VarChar(120)
+
+  orderId           String @unique // 一单一页
+  customerId        String
+  templateId        String
+  templateVersionId String
+
+  /// 页面配置结构版本，便于后续升级
+  configVersion Int    @default(1)
+  /// 称呼、起始日期、正文、时间轴、素材 ID 等
+  config        Json   @default("{}")
+
+  status        PageStatus @default(DRAFT)
+  /// 到期时间（服务端唯一判定依据）
+  expireAt      DateTime   @db.Timestamptz(3)
+  effectiveFrom DateTime?  @db.Timestamptz(3)
+  publishedAt   DateTime?  @db.Timestamptz(3)
+  pausedAt      DateTime?  @db.Timestamptz(3)
+  archivedAt    DateTime?  @db.Timestamptz(3)
+
+  viewCount     Int       @default(0)
+  firstViewedAt DateTime? @db.Timestamptz(3)
+  lastViewedAt  DateTime? @db.Timestamptz(3)
+
+  createdById String?
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+  deletedAt   DateTime? @db.Timestamptz(3)
+
+  order           Order           @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  customer        Customer        @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  template        Template        @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  templateVersion TemplateVersion @relation(fields: [templateVersionId], references: [id], onDelete: Restrict)
+  createdBy       Admin?          @relation("PageCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  assets   Asset[]
+  renewals Renewal[]
+
+  @@index([status, expireAt])
+  @@index([customerId])
+  @@index([templateVersionId])
+  @@index([createdAt])
+  @@map("custom_pages")
+}
+
+// ------------------------------- 素材 -------------------------------
+
+model Asset {
+  id         String    @id @default(cuid())
+  pageId     String?
+  customerId String?
+  kind       AssetKind
+
+  bucket    String @db.VarChar(64)
+  /// 对象 Key：随机路径，不含客户姓名/手机号
+  objectKey String @unique @db.VarChar(255)
+  mimeType  String @db.VarChar(100)
+  sizeBytes Int
+  width     Int?
+  height    Int?
+  durationMs Int?
+  /// sha256，用于去重与完整性校验
+  checksum  String? @db.VarChar(64)
+  altText   String? @db.VarChar(200)
+  sortOrder Int     @default(0)
+
+  uploadedById String?
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  deletedAt    DateTime? @db.Timestamptz(3)
+
+  page       CustomPage? @relation(fields: [pageId], references: [id], onDelete: Restrict)
+  customer   Customer?   @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  uploadedBy Admin?      @relation("AssetUploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([pageId, kind, sortOrder])
+  @@index([customerId])
+  @@index([deletedAt])
+  @@map("assets")
+}
+
+// ------------------------------- 续费 -------------------------------
+
+model Renewal {
+  id              String   @id @default(cuid())
+  pageId          String
+  /// 关联订单（逻辑关联，可为空）
+  orderId         String?
+  addedDays       Int?
+  previousExpireAt DateTime @db.Timestamptz(3)
+  newExpireAt     DateTime @db.Timestamptz(3)
+  amountCents     Int?     @default(0)
+  note            String?  @db.Text
+
+  operatorId String?
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  page     CustomPage @relation(fields: [pageId], references: [id], onDelete: Restrict)
+  operator Admin?     @relation("RenewalOperator", fields: [operatorId], references: [id], onDelete: SetNull)
+
+  @@index([pageId, createdAt])
+  @@index([createdAt])
+  @@map("renewals")
+}
+
+// ----------------------------- 操作日志 -----------------------------
+
+model AuditLog {
+  id        String @id @default(cuid())
+  actorId   String?
+  /// 操作人名称快照，管理员停用后日志仍可读
+  actorName String? @db.VarChar(64)
+  /// 受控动作码，如 ORDER_STATUS_CHANGED / PAGE_PUBLISHED
+  action     String      @db.VarChar(64)
+  targetType String      @db.VarChar(32)
+  targetId   String?     @db.VarChar(32)
+  result     AuditResult @default(SUCCESS)
+  ip         String?     @db.VarChar(45)
+  userAgent  String?     @db.VarChar(255)
+  /// 上下文（from/to、变更字段等），禁止写入密码与密钥
+  metadata   Json?
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  actor Admin? @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([targetType, targetId])
+  @@index([actorId, createdAt])
+  @@index([action, createdAt])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+// ----------------------------- 系统配置 -----------------------------
+
+model SystemSetting {
+  key         String   @id @db.VarChar(64)
+  value       Json
+  description String?  @db.VarChar(200)
+  updatedById String?  @db.VarChar(32)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@map("system_settings")
+}
