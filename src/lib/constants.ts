@@ -3,6 +3,17 @@ import type { OrderStatus, PageStatus } from "@/server/db/generated/enums";
 /** 会话 Cookie 名（HttpOnly，服务端签发） */
 export const SESSION_COOKIE_NAME = "ecards_session";
 
+/** CSRF 双提交令牌：Cookie 可被前端读取，请求头需携带同值 */
+export const CSRF_COOKIE_NAME = "ecards_csrf";
+export const CSRF_HEADER_NAME = "x-csrf-token";
+
+/** 登录保护：10 分钟内最多 5 次失败，连续 5 次失败锁定 15 分钟 */
+export const LOGIN_RATE_LIMIT = {
+  maxAttempts: 5,
+  windowMs: 10 * 60 * 1000,
+  lockMinutes: 15,
+} as const;
+
 /** MVP 快捷套餐天数（价格由后台手工录入，不建价格表） */
 export const PACKAGE_DAYS = [30, 90, 365] as const;
 
