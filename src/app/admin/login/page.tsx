@@ -33,7 +33,7 @@ export default async function AdminLoginPage() {
         </div>
 
         <p className="text-muted mt-6 text-center text-[11px] leading-5">
-          连续 5 次密码错误将锁定账号 15 分钟
+          短时间内多次密码错误会暂时限制登录，稍后再试即可
         </p>
       </div>
     </main>

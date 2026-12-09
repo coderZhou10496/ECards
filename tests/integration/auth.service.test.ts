@@ -14,7 +14,7 @@ import { AppError } from "@/server/utils/errors";
 
 const runId = randomBytes(4).toString("hex");
 const MAIN_USER = `it_main_${runId}`;
-const LOCK_USER = `it_lock_${runId}`;
+const FAIL_USER = `it_fail_${runId}`;
 const MUST_CHANGE_USER = `it_must_${runId}`;
 const PASSWORD = "It@Test-2026";
 const NEW_PASSWORD = "It@New-2026x";
@@ -45,9 +45,9 @@ beforeAll(async () => {
     }),
     prisma.admin.create({
       data: {
-        username: LOCK_USER,
+        username: FAIL_USER,
         passwordHash: await hashPassword(PASSWORD),
-        displayName: "锁定测试账号",
+        displayName: "失败计数测试账号",
         role: "VIEWER",
         mustChangePassword: false,
       },
@@ -117,24 +117,26 @@ describe("登录与会话（数据库集成）", () => {
     expect(message).toBe("账号或密码不正确");
   });
 
-  it("连续 5 次失败后锁定账号，正确密码同样被拒绝", async () => {
+  it("连续 5 次密码错误不锁定账号，正确密码仍可登录", async () => {
     for (let attempt = 1; attempt <= 5; attempt += 1) {
       await expect(
         authService.login(
-          { username: LOCK_USER, password: `bad-${attempt}` },
+          { username: FAIL_USER, password: `bad-${attempt}` },
           meta(`10.10.1.${attempt}`),
         ),
-      ).rejects.toBeInstanceOf(AppError);
+      ).rejects.toMatchObject({ code: "UNAUTHENTICATED", status: 401 });
     }
 
-    const locked = await prisma.admin.findUnique({ where: { username: LOCK_USER } });
-    expect(locked?.failedLoginCount).toBeGreaterThanOrEqual(5);
-    expect(locked?.lockedUntil).not.toBeNull();
+    const afterFailures = await prisma.admin.findUnique({ where: { username: FAIL_USER } });
+    expect(afterFailures?.failedLoginCount).toBeGreaterThanOrEqual(5);
+    expect(afterFailures?.lockedUntil).toBeNull();
 
-    // 换一个 IP 绕过内存限流，验证数据库层面的锁定同样生效
-    await expect(
-      authService.login({ username: LOCK_USER, password: PASSWORD }, meta("10.10.9.9")),
-    ).rejects.toMatchObject({ code: "RATE_LIMITED", status: 429 });
+    // 换 IP 绕开进程内限流，验证账号本身没有被锁
+    const result = await authService.login(
+      { username: FAIL_USER, password: PASSWORD },
+      meta("10.10.9.9"),
+    );
+    expect(result.admin.username).toBe(FAIL_USER);
   });
 
   it("登录成功后清空失败计数", async () => {

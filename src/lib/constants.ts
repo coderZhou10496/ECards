@@ -7,11 +7,10 @@ export const SESSION_COOKIE_NAME = "ecards_session";
 export const CSRF_COOKIE_NAME = "ecards_csrf";
 export const CSRF_HEADER_NAME = "x-csrf-token";
 
-/** 登录保护：10 分钟内最多 5 次失败，连续 5 次失败锁定 15 分钟 */
+/** 登录保护：同一 IP + 账号 10 分钟内最多 5 次失败（进程内滑动窗口，不做账号锁定） */
 export const LOGIN_RATE_LIMIT = {
   maxAttempts: 5,
   windowMs: 10 * 60 * 1000,
-  lockMinutes: 15,
 } as const;
 
 /** MVP 快捷套餐天数（价格由后台手工录入，不建价格表） */

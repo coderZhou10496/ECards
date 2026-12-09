@@ -33,7 +33,8 @@ function getDummyHash(): Promise<string> {
 
 /**
  * 管理员登录。
- * 失败处理顺序：来源限流 → 账号锁定 → 密码校验，错误文案对外统一。
+ * 失败处理顺序：来源限流 → 密码校验，错误文案对外统一。
+ * 注意：密码错误不做账号级锁定，只累计 failedLoginCount 供排查；防爆破依赖进程内限流。
  */
 export async function login(input: LoginInput, meta: RequestMeta): Promise<LoginResult> {
   const username = input.username.trim();
@@ -56,38 +57,14 @@ export async function login(input: LoginInput, meta: RequestMeta): Promise<Login
   const admin = await prisma.admin.findUnique({ where: { username } });
   const now = new Date();
 
-  if (admin?.lockedUntil && admin.lockedUntil.getTime() > now.getTime()) {
-    const minutes = Math.ceil((admin.lockedUntil.getTime() - now.getTime()) / 60_000);
-    await writeAudit({
-      actorId: admin.id,
-      actorName: admin.username,
-      action: AUDIT_ACTIONS.LOGIN_LOCKED,
-      targetType: "ADMIN",
-      targetId: admin.id,
-      result: "FAILURE",
-      ip: meta.ip,
-      userAgent: meta.userAgent,
-      metadata: { username, lockMinutesRemaining: minutes },
-    });
-    throw new AppError("RATE_LIMITED", `账号已临时锁定，请 ${minutes} 分钟后再试`);
-  }
-
   const passwordHash = admin?.passwordHash ?? (await getDummyHash());
   const passwordValid = await verifyPassword(passwordHash, input.password);
 
   if (!admin || !passwordValid) {
     if (admin) {
-      const failedCount = admin.failedLoginCount + 1;
-      const shouldLock = failedCount >= LOGIN_RATE_LIMIT.maxAttempts;
-
       await prisma.admin.update({
         where: { id: admin.id },
-        data: {
-          failedLoginCount: failedCount,
-          lockedUntil: shouldLock
-            ? new Date(now.getTime() + LOGIN_RATE_LIMIT.lockMinutes * 60_000)
-            : null,
-        },
+        data: { failedLoginCount: { increment: 1 } },
       });
     }
 
@@ -125,6 +102,7 @@ export async function login(input: LoginInput, meta: RequestMeta): Promise<Login
 
   await prisma.admin.update({
     where: { id: admin.id },
+    // lockedUntil 为历史遗留字段，这里顺手清空，避免旧值残留误导排查
     data: { failedLoginCount: 0, lockedUntil: null, lastLoginAt: now },
   });
 
