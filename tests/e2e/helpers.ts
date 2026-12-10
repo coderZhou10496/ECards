@@ -6,6 +6,8 @@ export type E2eFixtures = {
   admin: { username: string; password: string };
   slug: string;
   expiredSlug: string;
+  publishSlug: string;
+  publishPageId: string;
   assetIds: Record<string, string>;
   objectKeys: string[];
   customerId: string;

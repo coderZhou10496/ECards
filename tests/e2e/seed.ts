@@ -193,6 +193,42 @@ async function main() {
     },
   });
 
+  const publishOrder = await prisma.order.create({
+    data: {
+      orderNo: `SYE2P${runId.toUpperCase()}`,
+      customerId: customer.id,
+      amountCents: 9900,
+      packageDays: 30,
+      createdById: admin.id,
+      status: "PRODUCING",
+      title: "E2E 发布流程",
+    },
+  });
+
+  const publishPage = await prisma.customPage.create({
+    data: {
+      slug: `e2p${runId}`.padEnd(22, "0").slice(0, 22),
+      title: "发布流程测试页",
+      orderId: publishOrder.id,
+      customerId: customer.id,
+      templateId: template.id,
+      templateVersionId: version.id,
+      status: "DRAFT",
+      expireAt: new Date(Date.now() + 30 * 86_400_000),
+      config: {
+        partnerA: "阿岛",
+        partnerB: "小屿",
+        startDate: "2023-05-20",
+        letter: "发布流程校验用文案。",
+        ending: "下次见。",
+        coverAssetId: null,
+        musicAssetId: null,
+        photos: [],
+        timeline: [],
+      },
+    },
+  });
+
   const draftPage = await prisma.customPage.create({
     data: {
       slug: `e2e${runId}`.padEnd(22, "0").slice(0, 22),
@@ -310,11 +346,13 @@ async function main() {
         admin: { username: ADMIN_USERNAME, password: ADMIN_PASSWORD },
         slug: draftPage.slug,
         expiredSlug: expiredPage.slug,
+        publishSlug: publishPage.slug,
+        publishPageId: publishPage.id,
         assetIds,
         objectKeys,
         customerId: customer.id,
-        orderIds: [order.id, expiredOrder.id],
-        pageIds: [draftPage.id, expiredPage.id],
+        orderIds: [order.id, expiredOrder.id, publishOrder.id],
+        pageIds: [draftPage.id, expiredPage.id, publishPage.id],
       },
       null,
       2,

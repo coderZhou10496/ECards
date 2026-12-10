@@ -75,6 +75,10 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   TEMPLATE_STATUS_CHANGED: "模板启停",
   PAGE_CREATED: "创建网页",
   PAGE_CONFIG_UPDATED: "保存网页配置",
+  PAGE_PUBLISHED: "发布网页",
+  PAGE_UNPUBLISHED: "下架网页",
+  PAGE_ARCHIVED: "归档网页",
+  PAGE_RESTORED: "恢复网页为草稿",
   ASSET_UPLOADED: "上传素材",
   ASSET_DELETED: "删除素材",
 };

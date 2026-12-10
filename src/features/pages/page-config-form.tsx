@@ -533,7 +533,9 @@ export function PageConfigForm({ page }: { page: PageDetail }) {
 
       <div className="border-line sticky bottom-0 -mx-4 border-t bg-[#faf7f4]/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-2xl sm:border">
         <div className="flex items-center justify-between gap-3">
-          <p className="text-muted text-[11px]">发布功能将在阶段 6 开放，本节仅保存草稿配置。</p>
+          <p className="text-muted text-[11px]">
+            本区只保存内容配置；发布 / 下架 / 归档在页面顶部的「网页状态」中操作。
+          </p>
           <button type="submit" className={primaryButtonClass} disabled={submitting}>
             {submitting ? "保存中…" : "保存配置"}
           </button>

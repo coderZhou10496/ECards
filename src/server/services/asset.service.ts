@@ -8,7 +8,7 @@ import { prisma } from "@/server/db";
 import { mapAsset } from "@/server/mappers/business";
 import { assertPermission } from "@/server/policies/roles";
 import { AUDIT_ACTIONS, writeAudit } from "@/server/services/audit.service";
-import { storage } from "@/server/storage";
+import { storage, storageBucket } from "@/server/storage";
 import { sniffFileType } from "@/server/storage/validate";
 import { Errors } from "@/server/utils/errors";
 import type { RequestMeta } from "@/server/utils/request";
@@ -90,7 +90,8 @@ export async function uploadAsset(
   }
 
   const key = buildObjectKey(sniffed.extension);
-  await storage().put({ key, body: buffer, contentType: sniffed.mimeType });
+  const driver = await storage();
+  await driver.put({ key, body: buffer, contentType: sniffed.mimeType });
 
   try {
     const asset = await prisma.$transaction(async (tx) => {
@@ -99,7 +100,7 @@ export async function uploadAsset(
           pageId,
           customerId,
           kind: input.kind,
-          bucket: "local",
+          bucket: storageBucket(),
           objectKey: key,
           mimeType: sniffed.mimeType,
           sizeBytes: buffer.byteLength,
@@ -134,9 +135,7 @@ export async function uploadAsset(
     return mapAsset(asset);
   } catch (error) {
     // 数据库写入失败时清理已落盘的文件，避免产生孤儿对象
-    await storage()
-      .remove(key)
-      .catch(() => undefined);
+    await driver.remove(key).catch(() => undefined);
     throw error;
   }
 }
@@ -201,9 +200,7 @@ export async function deleteAsset(
   });
 
   // 元数据保留软删记录，物理文件删除失败不影响业务（可后续清理任务处理）
-  await storage()
-    .remove(asset.objectKey)
-    .catch(() => undefined);
+  await (await storage()).remove(asset.objectKey).catch(() => undefined);
   return { deleted: true };
 }
 
@@ -215,6 +212,6 @@ export async function readAssetContent(id: string): Promise<{ body: Buffer; mime
   });
   if (!asset) throw Errors.notFound("素材不存在或已删除");
 
-  const body = await storage().get(asset.objectKey);
+  const body = await (await storage()).get(asset.objectKey);
   return { body, mimeType: asset.mimeType };
 }

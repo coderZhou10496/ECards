@@ -5,6 +5,10 @@ import { adminUrl } from "@/server/utils/urls";
 import { getPageDetail } from "@/server/services/page.service";
 import { loadOrNotFound } from "@/server/utils/page-errors";
 import { PageConfigForm } from "@/features/pages/page-config-form";
+import { PageShare } from "@/features/pages/page-share";
+import { PageStatusActions } from "@/features/pages/page-status-actions";
+import { availablePageActions, PAGE_ACTION_PERMISSIONS } from "@/lib/page-status";
+import { can } from "@/server/policies/roles";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { cardClass } from "@/components/ui/styles";
@@ -12,10 +16,15 @@ import { cardClass } from "@/components/ui/styles";
 export const metadata = { title: "网页配置", robots: { index: false, follow: false } };
 
 export default async function PageDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  await requirePageAdmin();
+  const auth = await requirePageAdmin();
 
   const { id } = await params;
   const page = await loadOrNotFound(() => getPageDetail(id));
+
+  // 可执行动作 = 状态机允许 且 当前角色有对应权限
+  const actions = availablePageActions(page.status).filter((action) =>
+    can(auth.admin.role, PAGE_ACTION_PERMISSIONS[action]),
+  );
 
   return (
     <div className="space-y-5">
@@ -79,10 +88,17 @@ export default async function PageDetailPage({ params }: { params: Promise<{ id:
         </dl>
 
         <p className="mt-3 rounded-xl bg-[#fdf6e8] px-3 py-2 text-[11px] leading-6 text-[#7a5b1f]">
-          当前为草稿，客户暂时无法访问；点上方「预览客户页」可查看真实效果（预览仅管理员可见）。
-          发布（含下架为草稿、归档）与二维码在阶段 6 实现，到期拦截已按 expireAt 在服务端生效。
+          只有「已发布」且未过期的网页能被客户访问；草稿、归档与到期都由服务端拦截。
+          「预览客户页」仅管理员可见，不影响客户看到的状态。
         </p>
       </section>
+
+      <section className={`${cardClass} px-5 py-4`}>
+        <h2 className="text-ink mb-3 font-serif text-base">网页状态</h2>
+        <PageStatusActions pageId={page.id} current={page.status} actions={actions} />
+      </section>
+
+      <PageShare pageId={page.id} slug={page.slug} status={page.status} />
 
       <PageConfigForm page={page} />
     </div>

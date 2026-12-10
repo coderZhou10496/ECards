@@ -1,6 +1,13 @@
 import "server-only";
 import type { PageCreateInput, PageUpdateInput } from "@/lib/validators/page.schema";
 import {
+  nextPageStatus,
+  PAGE_ACTION_LABELS,
+  PAGE_ACTION_PERMISSIONS,
+  type PageAction,
+} from "@/lib/page-status";
+import { PAGE_STATUS_LABELS } from "@/lib/constants";
+import {
   initialLoveConfig,
   isSupportedTemplate,
   referencedAssetIds,
@@ -305,6 +312,101 @@ export async function updatePage(
         ip: meta.ip,
         userAgent: meta.userAgent,
         metadata: { changedFields: changedFields.join(",") },
+      },
+      tx,
+    );
+  });
+
+  return getPageDetail(id);
+}
+
+/** 动作 → 审计动作码 */
+const PAGE_ACTION_AUDIT = {
+  publish: AUDIT_ACTIONS.PAGE_PUBLISHED,
+  unpublish: AUDIT_ACTIONS.PAGE_UNPUBLISHED,
+  archive: AUDIT_ACTIONS.PAGE_ARCHIVED,
+  restore: AUDIT_ACTIONS.PAGE_RESTORED,
+} as const;
+
+/**
+ * 网页发布 / 下架为草稿 / 归档 / 恢复（服务端状态机唯一入口）。
+ * - 权限：发布与下架需 page:publish，归档与恢复需 page:archive
+ * - 并发：以「当前状态」为条件更新，状态被别处改动时返回 409，不做静默覆盖
+ * - 发布前校验：未到期 + 配置结构合法，避免把半成品放给客户
+ * - 归档不改变 slug，恢复并重新发布后原链接与二维码继续有效
+ */
+export async function transitionPageStatus(
+  context: AuthContext,
+  id: string,
+  input: { action: PageAction; note?: string },
+  meta: RequestMeta,
+): Promise<PageDetail> {
+  assertPermission(context.admin.role, PAGE_ACTION_PERMISSIONS[input.action]);
+
+  const page = await prisma.customPage.findFirst({
+    where: { id, deletedAt: null },
+    select: {
+      id: true,
+      status: true,
+      expireAt: true,
+      config: true,
+      template: { select: { code: true } },
+    },
+  });
+  if (!page) throw Errors.notFound("网页不存在或已删除");
+
+  const target = nextPageStatus(page.status, input.action);
+  if (!target) {
+    throw Errors.invalidTransition(
+      `当前状态为「${PAGE_STATUS_LABELS[page.status]}」，不能执行「${PAGE_ACTION_LABELS[input.action]}」`,
+    );
+  }
+
+  const now = new Date();
+
+  if (input.action === "publish") {
+    if (page.expireAt.getTime() <= now.getTime()) {
+      throw Errors.invalidTransition("网页已到期，请先调整有效期再发布");
+    }
+    const configCheck = validatePageConfig(page.template.code, page.config);
+    if (!configCheck.success) {
+      throw Errors.validation([
+        { path: "config", message: `页面配置不完整，暂不能发布：${configCheck.message}` },
+      ]);
+    }
+  }
+
+  await prisma.$transaction(async (tx) => {
+    const result = await tx.customPage.updateMany({
+      where: { id, status: page.status, deletedAt: null },
+      data: {
+        status: target,
+        ...(input.action === "publish" ? { publishedAt: now } : {}),
+        ...(input.action === "unpublish" ? { publishedAt: null } : {}),
+        ...(input.action === "archive" ? { archivedAt: now } : {}),
+        ...(input.action === "restore" ? { archivedAt: null } : {}),
+      },
+    });
+
+    if (result.count === 0) {
+      throw Errors.conflict("网页状态已被其他操作改变，请刷新后重试");
+    }
+
+    await writeAudit(
+      {
+        actorId: context.admin.id,
+        actorName: context.admin.username,
+        action: PAGE_ACTION_AUDIT[input.action],
+        targetType: "PAGE",
+        targetId: id,
+        ip: meta.ip,
+        userAgent: meta.userAgent,
+        metadata: {
+          action: input.action,
+          from: page.status,
+          to: target,
+          ...(input.note ? { note: input.note } : {}),
+        },
       },
       tx,
     );

@@ -69,17 +69,36 @@ class LocalStorageDriver implements StorageDriver {
 
 let cached: StorageDriver | null = null;
 
-export function storage(): StorageDriver {
+/** 当前实例使用的 bucket 标识，写入素材元数据便于排障与迁移 */
+export function storageBucket(): string {
+  const env = serverEnv();
+  return env.STORAGE_DRIVER === "oss" ? (env.OSS_BUCKET ?? "oss") : "local";
+}
+
+export async function storage(): Promise<StorageDriver> {
   if (cached) return cached;
 
   const env = serverEnv();
   if (env.STORAGE_DRIVER === "oss") {
-    // OSS 驱动在阶段 6 接入；这里显式失败，避免误以为已生效而把文件写丢
-    throw new Error("OSS 存储驱动将在阶段 6 接入，请暂时使用 STORAGE_DRIVER=local");
+    // 环境变量在 env.ts 里已强校验，这里只做装配
+    const { OssStorageDriver } = await import("@/server/storage/oss");
+    cached = new OssStorageDriver({
+      region: env.OSS_REGION ?? "",
+      bucket: env.OSS_BUCKET ?? "",
+      accessKeyId: env.OSS_ACCESS_KEY_ID ?? "",
+      accessKeySecret: env.OSS_ACCESS_KEY_SECRET ?? "",
+      ...(env.OSS_ENDPOINT ? { endpoint: env.OSS_ENDPOINT } : {}),
+    });
+    return cached;
   }
 
   cached = new LocalStorageDriver(env.LOCAL_STORAGE_DIR);
   return cached;
+}
+
+/** 仅测试使用：清空驱动缓存，便于切换 STORAGE_DRIVER 后重新装配 */
+export function resetStorageCache(): void {
+  cached = null;
 }
 
 export { assetContentUrl } from "@/lib/assets";

@@ -1,15 +1,16 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { getAuthContext } from "@/server/auth/guard";
 import { loadLovePage } from "@/server/services/public-page.service";
 import { daysTogether } from "@/lib/love-days";
 import { LoveExperience } from "@/features/love/love-experience";
 import { PreviewBanner } from "@/features/love/preview-banner";
-import { StatusScreen } from "@/features/love/status-screen";
 import type { LovePhoto } from "@/features/love/photo-gallery";
 
 /**
  * 恋爱纪念日展示页（/love/[slug]）。
- * 访问判定全部在服务端完成：未发布/暂停/归档 → 失效页；已到期 → 到期页；未通过前不下发任何素材。
+ * 访问判定全部在服务端完成：草稿/归档 → 跳 /unavailable；已到期 → 跳 /expired；
+ * 未通过判定前不下发任何配置与素材（状态页是独立路由，不含任何客户内容）。
  * force-dynamic：有效期依赖服务端时间，不能被静态缓存。
  */
 export const dynamic = "force-dynamic";
@@ -33,27 +34,9 @@ export default async function LovePage({ params, searchParams }: PageProps) {
 
   const result = await loadLovePage(slug, { preview });
 
-  if (result.kind === "unavailable") {
-    return (
-      <StatusScreen
-        kind="unavailable"
-        title="这封回忆暂时打不开"
-        description="链接可能已失效，或这封回忆还没有公开。"
-        hint="如果是刚收到的链接，请稍后再试；仍有问题可以联系为你制作网页的人。"
-      />
-    );
-  }
-
-  if (result.kind === "expired") {
-    return (
-      <StatusScreen
-        kind="expired"
-        title="这封回忆已到期"
-        description="网页的展示期已结束，内容暂时收起。"
-        hint="想继续保留这段回忆，可以联系商家续费延长展示期。"
-      />
-    );
-  }
+  // 规范 3.6：未发布/归档跳失效页，到期跳到期页（服务端跳转，不带任何客户数据）
+  if (result.kind === "unavailable") redirect("/unavailable");
+  if (result.kind === "expired") redirect("/expired");
 
   const { config, assetUrls } = result.page;
 

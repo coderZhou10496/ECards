@@ -35,6 +35,12 @@ export const pageUpdateSchema = z
     message: "没有需要保存的修改",
   });
 
+/** 网页发布/下架/归档/恢复：动作码固定，不接受任意状态字符串 */
+export const pageStatusActionSchema = z.object({
+  action: z.enum(["publish", "unpublish", "archive", "restore"]),
+  note: optionalText(200, "备注"),
+});
+
 export const pageQuerySchema = paginationQuerySchema.extend({
   q: optionalText(64, "搜索关键词"),
   status: z.enum(["DRAFT", "PUBLISHED", "EXPIRED", "ARCHIVED"]).optional(),

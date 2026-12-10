@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   // 客户页与后台均为个性化/鉴权内容，不做全站级缓存
   experimental: {},
+  // ali-oss 依赖形态为 CJS + 动态 require，交给 Node 运行时直接加载，避免被打包破坏
+  serverExternalPackages: ["ali-oss"],
   turbopack: {
     rules: {
       "*.css": {
