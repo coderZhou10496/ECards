@@ -39,6 +39,8 @@ export function mapCustomer(row: CustomerRow): CustomerDto {
   };
 }
 
+import { summarizeMaterials } from "@/lib/material-summary";
+
 type OrderListRow = {
   id: string;
   orderNo: string;
@@ -48,7 +50,7 @@ type OrderListRow = {
   title: string | null;
   createdAt: Date;
   customer: { id: string; name: string };
-  page: { id: string; slug: string; status: PageStatus } | null;
+  page: { id: string; slug: string; status: PageStatus; config: unknown } | null;
 };
 
 export function mapOrderListItem(row: OrderListRow): OrderListItem {
@@ -64,6 +66,7 @@ export function mapOrderListItem(row: OrderListRow): OrderListItem {
     page: row.page
       ? { id: row.page.id, slug: row.page.slug, status: row.page.status as PageStatusKey }
       : null,
+    material: row.page ? summarizeMaterials(row.page.config) : null,
   };
 }
 

@@ -3,8 +3,6 @@ import { cn } from "@/lib/utils";
 
 const ORDER_TONE: Record<string, string> = {
   PENDING: "bg-[#f2f0ee] text-[#6b625f]",
-  ASSET_PENDING: "bg-[#fdf3e3] text-[#8a5a12]",
-  ASSET_COLLECTED: "bg-[#e8f2f7] text-[#2f6478]",
   PRODUCING: "bg-[#eceaf8] text-[#4e4694]",
   REVIEWING: "bg-[#f6ecf8] text-[#7a3f8c]",
   TO_DELIVER: "bg-[#e8eefb] text-[#2f4f95]",

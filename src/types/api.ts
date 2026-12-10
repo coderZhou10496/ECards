@@ -35,15 +35,7 @@ export type DashboardSummary = {
 // 时间统一以 ISO 字符串跨边界传输，页面按 APP_TIMEZONE 展示。
 
 export type OrderStatusKey =
-  | "PENDING"
-  | "ASSET_PENDING"
-  | "ASSET_COLLECTED"
-  | "PRODUCING"
-  | "REVIEWING"
-  | "TO_DELIVER"
-  | "COMPLETED"
-  | "CANCELLED"
-  | "AFTER_SALES";
+  "PENDING" | "PRODUCING" | "REVIEWING" | "TO_DELIVER" | "COMPLETED" | "CANCELLED" | "AFTER_SALES";
 
 export type PageStatusKey = "DRAFT" | "PUBLISHED" | "EXPIRED" | "ARCHIVED";
 
@@ -64,6 +56,8 @@ export type CustomerListItem = CustomerDto & {
   lastOrderAt: string | null;
 };
 
+import type { MaterialSummary } from "@/lib/material-summary";
+
 export type OrderListItem = {
   id: string;
   orderNo: string;
@@ -74,6 +68,8 @@ export type OrderListItem = {
   createdAt: string;
   customer: { id: string; name: string };
   page: { id: string; slug: string; status: PageStatusKey } | null;
+  /** 素材齐全度：未建网页时为 null（派生标记，不是订单状态） */
+  material: MaterialSummary | null;
 };
 
 export type AuditLogItem = {

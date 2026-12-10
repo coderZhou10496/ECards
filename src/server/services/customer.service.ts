@@ -101,7 +101,7 @@ export async function getCustomerDetail(id: string): Promise<CustomerDetail> {
           title: true,
           createdAt: true,
           customer: { select: { id: true, name: true } },
-          page: { select: { id: true, slug: true, status: true } },
+          page: { select: { id: true, slug: true, status: true, config: true } },
         },
       },
       _count: { select: { orders: true } },

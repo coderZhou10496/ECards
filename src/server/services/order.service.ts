@@ -46,7 +46,7 @@ const orderListSelect = {
   title: true,
   createdAt: true,
   customer: { select: { id: true, name: true, archivedAt: true } },
-  page: { select: { id: true, slug: true, status: true } },
+  page: { select: { id: true, slug: true, status: true, config: true } },
 } satisfies Prisma.OrderSelect;
 
 export async function listOrders(

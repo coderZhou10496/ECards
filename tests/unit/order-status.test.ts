@@ -8,10 +8,8 @@ import {
 import { AppError } from "@/server/utils/errors";
 
 describe("订单状态机", () => {
-  it("按规范允许正向流转", () => {
-    expect(canTransition("PENDING", "ASSET_PENDING")).toBe(true);
-    expect(canTransition("ASSET_PENDING", "ASSET_COLLECTED")).toBe(true);
-    expect(canTransition("ASSET_COLLECTED", "PRODUCING")).toBe(true);
+  it("按规范允许正向流转（7 态，素材状态已并入制作中）", () => {
+    expect(canTransition("PENDING", "PRODUCING")).toBe(true);
     expect(canTransition("PRODUCING", "REVIEWING")).toBe(true);
     expect(canTransition("REVIEWING", "TO_DELIVER")).toBe(true);
     expect(canTransition("TO_DELIVER", "COMPLETED")).toBe(true);
@@ -19,14 +17,13 @@ describe("订单状态机", () => {
     expect(canTransition("AFTER_SALES", "COMPLETED")).toBe(true);
   });
 
-  it("允许业务需要的退回（审核退回制作、素材退回收集）", () => {
+  it("允许业务需要的退回（审核退回制作、待交付退回审核）", () => {
     expect(canTransition("REVIEWING", "PRODUCING")).toBe(true);
-    expect(canTransition("ASSET_COLLECTED", "ASSET_PENDING")).toBe(true);
     expect(canTransition("TO_DELIVER", "REVIEWING")).toBe(true);
   });
 
   it("禁止跳跃与终态复活", () => {
-    expect(canTransition("PENDING", "PRODUCING")).toBe(false);
+    expect(canTransition("PENDING", "REVIEWING")).toBe(false);
     expect(canTransition("PENDING", "COMPLETED")).toBe(false);
     expect(canTransition("CANCELLED", "PENDING")).toBe(false);
     expect(canTransition("CANCELLED", "COMPLETED")).toBe(false);
@@ -55,14 +52,14 @@ describe("订单状态机", () => {
   it("状态变更写入对应时间戳，且不覆盖首次时间", () => {
     const now = new Date("2026-12-09T10:00:00Z");
 
-    expect(buildStatusPatch("ASSET_PENDING", now, {})).toEqual({
-      status: "ASSET_PENDING",
+    expect(buildStatusPatch("PRODUCING", now, {})).toEqual({
+      status: "PRODUCING",
       confirmedAt: now,
     });
 
     const firstConfirmed = new Date("2026-12-01T10:00:00Z");
-    expect(buildStatusPatch("ASSET_PENDING", now, { confirmedAt: firstConfirmed })).toEqual({
-      status: "ASSET_PENDING",
+    expect(buildStatusPatch("PRODUCING", now, { confirmedAt: firstConfirmed })).toEqual({
+      status: "PRODUCING",
     });
 
     expect(buildStatusPatch("CANCELLED", now, {})).toEqual({
@@ -71,6 +68,6 @@ describe("订单状态机", () => {
     });
 
     // 没有时间戳副作用的状态只改 status
-    expect(buildStatusPatch("PRODUCING", now, {})).toEqual({ status: "PRODUCING" });
+    expect(buildStatusPatch("REVIEWING", now, {})).toEqual({ status: "REVIEWING" });
   });
 });

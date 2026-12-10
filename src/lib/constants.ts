@@ -35,8 +35,6 @@ export const UPLOAD_RULES = {
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   PENDING: "待处理",
-  ASSET_PENDING: "待收集素材",
-  ASSET_COLLECTED: "素材已收集",
   PRODUCING: "制作中",
   REVIEWING: "待审核",
   TO_DELIVER: "待交付",

@@ -143,19 +143,19 @@ describe("订单与幂等", () => {
     const detail = await orderService.transitionOrder(
       context,
       orderId,
-      { to: "ASSET_PENDING", note: "客户已付款" },
+      { to: "PRODUCING", note: "客户已付款，素材收集中" },
       meta,
     );
 
-    expect(detail.status).toBe("ASSET_PENDING");
+    expect(detail.status).toBe("PRODUCING");
     expect(detail.confirmedAt).not.toBeNull();
-    expect(detail.nextStatuses).toContain("ASSET_COLLECTED");
+    expect(detail.nextStatuses).toContain("REVIEWING");
 
     const log = await prisma.auditLog.findFirst({
       where: { targetType: "ORDER", targetId: orderId, action: "ORDER_STATUS_CHANGED" },
       orderBy: { createdAt: "desc" },
     });
-    expect(log?.metadata).toMatchObject({ from: "PENDING", to: "ASSET_PENDING" });
+    expect(log?.metadata).toMatchObject({ from: "PENDING", to: "PRODUCING" });
   });
 
   it("非法跳转被服务端拒绝", async () => {
@@ -166,7 +166,7 @@ describe("订单与幂等", () => {
 
   it("金额写入后可按状态筛选查询到", async () => {
     const list = await orderService.listOrders(
-      { status: "ASSET_PENDING", customerId },
+      { status: "PRODUCING", customerId },
       { page: 1, pageSize: 20, skip: 0, take: 20 },
     );
     expect(list.total).toBeGreaterThanOrEqual(1);

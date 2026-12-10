@@ -28,11 +28,10 @@ enum AdminStatus {
   DISABLED
 }
 
-/// 订单状态（规范 3.6 的 9 种状态）
+/// 订单状态（规范 3.6 的 7 种状态）
+/// 原「待收集素材 / 素材已收集」并入 PRODUCING（制作中），素材齐全度改为派生标记，不再占状态
 enum OrderStatus {
   PENDING // 待处理
-  ASSET_PENDING // 待收集素材
-  ASSET_COLLECTED // 素材已收集
   PRODUCING // 制作中
   REVIEWING // 待审核
   TO_DELIVER // 待交付

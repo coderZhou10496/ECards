@@ -6,6 +6,7 @@ import { loadOrNotFound } from "@/server/utils/page-errors";
 import { OrderEditForm } from "@/features/orders/order-edit-form";
 import { OrderStatusPanel } from "@/features/orders/order-status-panel";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { MaterialHint } from "@/components/ui/material-badge";
 import { AUDIT_ACTION_LABELS, ORDER_STATUS_LABELS } from "@/lib/constants";
 import { formatCents } from "@/lib/money";
 import { formatDateTime } from "@/lib/format";
@@ -95,6 +96,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
                   <p className="text-muted/80 mt-1 font-mono text-[11px]">
                     slug: {order.page.slug}
                   </p>
+                  <MaterialHint material={order.material} />
                 </div>
                 <Link href={`/admin/pages/${order.page.id}`} className={secondaryButtonClass}>
                   编辑网页配置

@@ -4,8 +4,6 @@ import { optionalText, paginationQuerySchema } from "./common.schema";
 /** 订单状态取值，与 Prisma 枚举一一对应（服务端 Enum 仍是最终真值） */
 export const ORDER_STATUS_VALUES = [
   "PENDING",
-  "ASSET_PENDING",
-  "ASSET_COLLECTED",
   "PRODUCING",
   "REVIEWING",
   "TO_DELIVER",

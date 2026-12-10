@@ -8,6 +8,7 @@ import { ORDER_STATUS_LABELS } from "@/lib/constants";
 import { formatCents } from "@/lib/money";
 import { formatDateTime } from "@/lib/format";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { MaterialBadge } from "@/components/ui/material-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PaginationNav } from "@/components/ui/pagination-nav";
 import {
@@ -119,6 +120,7 @@ export default async function OrdersPage({
                   <th className={thClass}>客户</th>
                   <th className={thClass}>状态</th>
                   <th className={thClass}>金额</th>
+                  <th className={thClass}>素材</th>
                   <th className={thClass}>网页</th>
                   <th className={thClass}>创建时间</th>
                   <th className={thClass} aria-label="操作" />
@@ -152,6 +154,9 @@ export default async function OrdersPage({
                       <StatusBadge kind="order" status={order.status} />
                     </td>
                     <td className={tdClass}>{formatCents(order.amountCents)}</td>
+                    <td className={tdClass}>
+                      <MaterialBadge material={order.material} />
+                    </td>
                     <td className={tdClass}>
                       {order.page ? (
                         <Link

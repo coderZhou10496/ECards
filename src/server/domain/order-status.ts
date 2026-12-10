@@ -6,10 +6,8 @@ import { Errors } from "@/server/utils/errors";
  * 所有跳转必须经过这里判定，禁止在 service 或页面里手写 if 判断状态。
  */
 export const ORDER_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
-  PENDING: ["ASSET_PENDING", "CANCELLED"],
-  ASSET_PENDING: ["ASSET_COLLECTED", "CANCELLED"],
-  // 素材不齐时允许退回「待收集素材」
-  ASSET_COLLECTED: ["PRODUCING", "ASSET_PENDING", "CANCELLED"],
+  // 素材是否齐全不再占用状态：待处理确认后直接进入制作中，缺素材用派生标记提示
+  PENDING: ["PRODUCING", "CANCELLED"],
   PRODUCING: ["REVIEWING", "CANCELLED"],
   // 客户提了修改意见时允许退回制作中
   REVIEWING: ["TO_DELIVER", "PRODUCING", "CANCELLED"],
@@ -28,7 +26,7 @@ export const TERMINAL_ORDER_STATUSES: readonly OrderStatus[] = ["CANCELLED"];
 export const ORDER_STATUS_TIMESTAMP: Partial<
   Record<OrderStatus, "confirmedAt" | "deliveredAt" | "completedAt" | "cancelledAt">
 > = {
-  ASSET_PENDING: "confirmedAt",
+  PRODUCING: "confirmedAt",
   TO_DELIVER: "deliveredAt",
   COMPLETED: "completedAt",
   CANCELLED: "cancelledAt",
