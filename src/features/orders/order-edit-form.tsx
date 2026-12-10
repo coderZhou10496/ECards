@@ -37,7 +37,7 @@ export function OrderEditForm({ order }: { order: OrderDetailLike }) {
     setErrors({});
 
     try {
-      const data = await apiRequest<{ order: OrderListItem }>(`/api/orders/${order.id}`, {
+      const data = await apiRequest<{ order: OrderListItem }>(`/api/admin/orders/${order.id}`, {
         method: "PATCH",
         json: {
           title,

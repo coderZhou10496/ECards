@@ -35,7 +35,7 @@ export function hashSessionToken(token: string): string {
 
 function isSecureContext(): boolean {
   // Cookie 是否加 Secure 由真实访问地址决定：HTTPS 才加，否则本地 http 无法登录
-  return serverEnv().APP_URL.startsWith("https://");
+  return serverEnv().ADMIN_URL.startsWith("https://");
 }
 
 export function buildSessionCookie(token: string, expiresAt: Date): SessionCookie {

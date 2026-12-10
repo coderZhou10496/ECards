@@ -21,7 +21,7 @@ export function fixtures(): E2eFixtures {
 
 /** 走真实登录接口拿会话 Cookie（同源头必须与 APP_URL 一致，否则 403） */
 export async function login(request: APIRequestContext, admin: E2eFixtures["admin"]) {
-  const response = await request.post("/api/auth/login", {
+  const response = await request.post("/api/admin/auth/login", {
     headers: { origin: "http://localhost:3000" },
     data: { username: admin.username, password: admin.password },
   });

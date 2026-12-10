@@ -24,7 +24,8 @@ export function buildCsrfCookie(token: string, expiresAt: Date): SessionCookie {
     // 必须允许前端读取，用于放入请求头；本身不含任何凭据信息
     httpOnly: false,
     sameSite: "lax",
-    secure: serverEnv().APP_URL.startsWith("https://"),
+    // 后台可能部署在独立子域（admin.shiyuweb.cn），Secure 判断以 ADMIN_URL 为准
+    secure: serverEnv().ADMIN_URL.startsWith("https://"),
     path: "/",
     expires: expiresAt,
   };
@@ -36,7 +37,8 @@ export function buildClearedCsrfCookie(): SessionCookie {
     value: "",
     httpOnly: false,
     sameSite: "lax",
-    secure: serverEnv().APP_URL.startsWith("https://"),
+    // 后台可能部署在独立子域（admin.shiyuweb.cn），Secure 判断以 ADMIN_URL 为准
+    secure: serverEnv().ADMIN_URL.startsWith("https://"),
     path: "/",
     maxAge: 0,
   };
@@ -47,7 +49,8 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 export function assertSameOrigin(request: Request): void {
   if (SAFE_METHODS.has(request.method.toUpperCase())) return;
 
-  const expected = new URL(serverEnv().APP_URL).origin;
+  // 同源校验以「后台域名」为准：管理接口只应在 admin 域被调用
+  const expected = new URL(serverEnv().ADMIN_URL).origin;
   const origin = request.headers.get("origin");
 
   if (origin) {

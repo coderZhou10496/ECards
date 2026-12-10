@@ -182,7 +182,7 @@ describe("页面访问判定", () => {
 
     expect(result.page.preview).toBe(true);
     expect(result.page.config.partnerA).toBe("阿岛");
-    expect(result.page.assetUrls[coverAssetId]).toBe(`/api/assets/${coverAssetId}/content`);
+    expect(result.page.assetUrls[coverAssetId]).toBe(`/api/admin/assets/${coverAssetId}/content`);
   });
 
   it("已发布且未到期可访问，素材只包含被引用且未删除的", async () => {

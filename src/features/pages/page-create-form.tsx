@@ -64,7 +64,7 @@ export function PageCreateForm({
     setErrors({});
 
     try {
-      const data = await apiRequest<{ page: PageDetail }>("/api/pages", {
+      const data = await apiRequest<{ page: PageDetail }>("/api/admin/pages", {
         method: "POST",
         json: {
           orderId,

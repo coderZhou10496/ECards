@@ -51,7 +51,7 @@ export function PageConfigForm({ page }: { page: PageDetail }) {
     form.append("pageId", page.id);
 
     try {
-      const data = await apiRequest<{ asset: AssetDto }>("/api/assets", {
+      const data = await apiRequest<{ asset: AssetDto }>("/api/admin/assets", {
         method: "POST",
         body: form,
         timeoutMs: 60_000,
@@ -77,7 +77,7 @@ export function PageConfigForm({ page }: { page: PageDetail }) {
     setMessage(null);
 
     try {
-      await apiRequest(`/api/assets/${assetId}`, { method: "DELETE" });
+      await apiRequest(`/api/admin/assets/${assetId}`, { method: "DELETE" });
       setAssets((prev) => prev.filter((asset) => asset.id !== assetId));
       setMessage({ type: "ok", text: "素材已删除" });
     } catch (cause) {
@@ -126,7 +126,7 @@ export function PageConfigForm({ page }: { page: PageDetail }) {
     setErrors({});
 
     try {
-      await apiRequest<{ page: PageDetail }>(`/api/pages/${page.id}`, {
+      await apiRequest<{ page: PageDetail }>(`/api/admin/pages/${page.id}`, {
         method: "PATCH",
         json: { title, config },
       });

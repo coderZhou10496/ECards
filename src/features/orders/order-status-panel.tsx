@@ -39,7 +39,7 @@ export function OrderStatusPanel({
     setError(null);
 
     try {
-      await apiRequest(`/api/orders/${orderId}/transition`, {
+      await apiRequest(`/api/admin/orders/${orderId}/transition`, {
         method: "POST",
         json: { to: target, note: note.trim() || undefined },
       });

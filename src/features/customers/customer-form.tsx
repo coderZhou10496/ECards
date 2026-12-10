@@ -42,7 +42,7 @@ export function CustomerForm({ mode, customer, onDone }: Props) {
 
     try {
       const data = await apiRequest<{ customer: CustomerDto }>(
-        mode === "create" ? "/api/customers" : `/api/customers/${customer?.id}`,
+        mode === "create" ? "/api/admin/customers" : `/api/admin/customers/${customer?.id}`,
         { method: mode === "create" ? "POST" : "PATCH", json: payload },
       );
 

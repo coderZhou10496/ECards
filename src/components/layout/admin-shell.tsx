@@ -56,7 +56,7 @@ export function AdminShell({
     setLogoutError(null);
 
     try {
-      await apiRequest("/api/auth/logout", { method: "POST" });
+      await apiRequest("/api/admin/auth/logout", { method: "POST" });
       router.replace("/admin/login");
       router.refresh();
     } catch (error) {

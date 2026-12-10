@@ -24,7 +24,7 @@ export function LoginForm() {
     setSubmitting(true);
 
     try {
-      const data = await apiRequest<{ admin: CurrentAdmin }>("/api/auth/login", {
+      const data = await apiRequest<{ admin: CurrentAdmin }>("/api/admin/auth/login", {
         method: "POST",
         json: { username: username.trim(), password },
       });

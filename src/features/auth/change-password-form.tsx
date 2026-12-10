@@ -61,7 +61,7 @@ export function ChangePasswordForm({ mustChangePassword }: { mustChangePassword:
 
     setSubmitting(true);
     try {
-      await apiRequest<{ revokedSessions: number }>("/api/auth/change-password", {
+      await apiRequest<{ revokedSessions: number }>("/api/admin/auth/change-password", {
         method: "POST",
         json: values,
       });

@@ -67,7 +67,7 @@ describe("统一响应结构", () => {
     const failing = withApi(async () => {
       throw Errors.notFound("订单不存在");
     });
-    const failed = await failing(new Request("http://localhost/api/orders/x"), {});
+    const failed = await failing(new Request("http://localhost/api/admin/orders/x"), {});
     expect(failed.status).toBe(404);
     expect(failed.headers.get("x-request-id")).toBeTruthy();
   });

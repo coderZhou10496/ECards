@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, ClipboardList, Eye } from "lucide-react";
 import { requirePageAdmin } from "@/server/auth/guard";
+import { adminUrl } from "@/server/utils/urls";
 import { getPageDetail } from "@/server/services/page.service";
 import { loadOrNotFound } from "@/server/utils/page-errors";
 import { PageConfigForm } from "@/features/pages/page-config-form";
@@ -41,7 +42,7 @@ export default async function PageDetailPage({ params }: { params: Promise<{ id:
 
           <div className="flex flex-wrap items-center gap-3">
             <a
-              href={`/love/${page.slug}?preview=1`}
+              href={adminUrl(`/love/${page.slug}?preview=1`)}
               target="_blank"
               rel="noopener noreferrer"
               className="border-line text-ink-soft inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs"

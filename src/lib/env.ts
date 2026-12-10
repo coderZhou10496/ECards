@@ -8,8 +8,22 @@ import { z } from "zod";
 const envSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+    /** 后台同源地址（兼容旧配置）；多域名模式下等价于 ADMIN_URL */
     APP_URL: z.url({ message: "APP_URL 必须是合法 URL，例如 http://localhost:3000" }),
     APP_TIMEZONE: z.string().min(1).default("Asia/Shanghai"),
+
+    // ---------- 域名体系（《时屿域名体系规范》）----------
+    /** 生产多二级域名分流的开关；本地必须为 false */
+    ENABLE_MULTI_DOMAIN: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((value) => value === "true"),
+    /** 品牌官网（www），用于元信息与根域名跳转 */
+    SITE_URL: z.url({ message: "SITE_URL 必须是合法 URL" }).optional(),
+    /** 客户展示端，用于生成分享链接与二维码，禁止用请求 Host 拼接 */
+    LOVE_URL: z.url({ message: "LOVE_URL 必须是合法 URL" }).optional(),
+    /** 商家后台，管理端 Cookie 与同源校验以此为准 */
+    ADMIN_URL: z.url({ message: "ADMIN_URL 必须是合法 URL" }).optional(),
     LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
 
     DATABASE_URL: z
@@ -68,7 +82,75 @@ const envSchema = z
         message: "生产环境必须配置 CRON_SECRET（用于到期扫描接口）",
       });
     }
-  });
+
+    // 多域名模式：三个域名必须齐全、HTTPS、且互不相同，否则分流规则会产生歧义
+    if (value.ENABLE_MULTI_DOMAIN) {
+      const domains = [
+        ["SITE_URL", value.SITE_URL],
+        ["LOVE_URL", value.LOVE_URL],
+        ["ADMIN_URL", value.ADMIN_URL],
+      ] as const;
+
+      for (const [key, url] of domains) {
+        if (!url) {
+          ctx.addIssue({
+            code: "custom",
+            path: [key],
+            message: `ENABLE_MULTI_DOMAIN=true 时必须配置 ${key}`,
+          });
+          continue;
+        }
+        if (!url.startsWith("https://")) {
+          ctx.addIssue({
+            code: "custom",
+            path: [key],
+            message: `${key} 在多域名模式下必须是 https:// 地址`,
+          });
+        }
+      }
+
+      const hostnames = domains
+        .map(([, url]) => {
+          try {
+            return url ? new URL(url).hostname.toLowerCase() : "";
+          } catch {
+            return "";
+          }
+        })
+        .filter(Boolean);
+
+      if (hostnames.length === 3 && new Set(hostnames).size !== 3) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["SITE_URL"],
+          message: "SITE_URL / LOVE_URL / ADMIN_URL 必须是三个不同的主机名",
+        });
+      }
+
+      if (value.ADMIN_URL) {
+        try {
+          const adminOrigin = new URL(value.ADMIN_URL).origin;
+          const appOrigin = new URL(value.APP_URL).origin;
+          if (adminOrigin !== appOrigin) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["APP_URL"],
+              message: "多域名模式下 APP_URL 必须与 ADMIN_URL 同源（后台会话与同源校验依赖它）",
+            });
+          }
+        } catch {
+          // 上面的 URL 校验已经覆盖格式错误
+        }
+      }
+    }
+  })
+  .transform((value) => ({
+    ...value,
+    // 未能配置时回落到 APP_URL：本地开发与单域名部署只填一个地址即可
+    SITE_URL: value.SITE_URL ?? value.APP_URL,
+    LOVE_URL: value.LOVE_URL ?? value.APP_URL,
+    ADMIN_URL: value.ADMIN_URL ?? value.APP_URL,
+  }));
 
 export type ServerEnv = z.infer<typeof envSchema>;
 

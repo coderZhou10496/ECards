@@ -54,7 +54,7 @@ export function OrderForm({
     setErrors({});
 
     try {
-      const data = await apiRequest<{ order: OrderListItem }>("/api/orders", {
+      const data = await apiRequest<{ order: OrderListItem }>("/api/admin/orders", {
         method: "POST",
         headers: { "idempotency-key": idempotencyKey.current },
         json: {

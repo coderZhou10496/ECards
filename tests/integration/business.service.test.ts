@@ -253,7 +253,7 @@ describe("网页与素材", () => {
 
     expect(asset.kind).toBe("IMAGE");
     expect(asset.mimeType).toBe("image/png");
-    expect(asset.contentUrl).toBe(`/api/assets/${asset.id}/content`);
+    expect(asset.contentUrl).toBe(`/api/admin/assets/${asset.id}/content`);
 
     const content = await assetService.readAssetContent(asset.id);
     expect(content.body.byteLength).toBe(PNG_BYTES.byteLength);

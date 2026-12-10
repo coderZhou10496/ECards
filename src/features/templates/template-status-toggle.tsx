@@ -21,7 +21,7 @@ export function TemplateStatusToggle({ template }: { template: TemplateDto }) {
     setError(null);
 
     try {
-      await apiRequest(`/api/templates/${template.id}/status`, {
+      await apiRequest(`/api/admin/templates/${template.id}/status`, {
         method: "PATCH",
         json: { status: nextStatus },
       });

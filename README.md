@@ -36,6 +36,22 @@ npm run dev
 打开 http://localhost:3000 查看站点首页；后台入口 `/admin/login`（客户 / 订单 / 网页 / 模板 / 日志）。
 客户展示页为 `/love/[slug]`，已登录管理员可加 `?preview=1` 预览草稿；`/expired`、`/unavailable` 是状态页。
 
+## 域名与接口归属
+
+生产按《时屿域名体系规范》使用一个主域 + 二级域，同一份 Next.js 应用按 Host 分流（本地 `localhost` 免配置）：
+
+| 域名 | 用途 |
+| --- | --- |
+| `shiyuweb.cn` | 301 到 `www` |
+| `www.shiyuweb.cn` | 品牌官网首页 |
+| `love.shiyuweb.cn` | 客户展示页 `/love/[slug]`、`/expired`、`/unavailable` |
+| `admin.shiyuweb.cn` | 后台 `/admin/*`，根路径 301 到 `/admin/dashboard` |
+| `static.shiyuweb.cn` | 静态资源（阶段 6 接入 OSS 后启用） |
+
+接口按域隔离：管理接口统一 `/api/admin/*`（仅 `admin` 域可达），客户侧公开接口统一 `/api/public/*`。本地开发默认 `ENABLE_MULTI_DOMAIN=false`，全部路径可直接访问；生产设 `ENABLE_MULTI_DOMAIN=true` 并配置 `SITE_URL` / `LOVE_URL` / `ADMIN_URL`（必须 https 且互不相同）。客户链接与二维码只从 `LOVE_URL` 生成，禁止用请求 Host 拼接。
+
+详见 `docs/域名体系适配.md`。
+
 ## 常用脚本
 
 | 脚本 | 作用 |
@@ -85,5 +101,6 @@ docs/              架构与接口文档
 | 3 | 管理员认证、会话与权限矩阵 | `docs/阶段3-认证与后台.md` |
 | 4 | 客户 / 订单 / 模板 / 网页 / 素材后台 | `docs/阶段4-核心业务后台.md` |
 | 5 | 客户展示端：love-v1 模板、访问拦截、移动端适配、e2e | `docs/阶段5-客户展示模板.md` |
+| — | 域名体系适配：Host 分流、`/api/admin/*` 隔离、地址外置 | `docs/域名体系适配.md` |
 
 完整规范见 `时屿前后端开发规范.md`，阶段设计见 `docs/阶段1-架构设计.md`。
