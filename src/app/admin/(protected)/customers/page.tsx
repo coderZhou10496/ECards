@@ -27,8 +27,9 @@ export default async function CustomersPage({
 
   const raw = await searchParams;
   const q = firstParam(raw, "q")?.slice(0, 64);
+  const includeArchived = firstParam(raw, "archived") === "1";
   const pagination = parsePagination(toURLSearchParams(raw));
-  const result = await listCustomers({ q }, pagination);
+  const result = await listCustomers({ q, includeArchived }, pagination);
 
   return (
     <div className="space-y-5">
@@ -60,6 +61,17 @@ export default async function CustomersPage({
         <button type="submit" className={primaryButtonClass}>
           搜索
         </button>
+        <input type="hidden" name="archived" value={includeArchived ? "1" : "0"} />
+        <Link
+          href={
+            includeArchived
+              ? `/admin/customers${q ? `?q=${encodeURIComponent(q)}` : ""}`
+              : `/admin/customers?archived=1${q ? `&q=${encodeURIComponent(q)}` : ""}`
+          }
+          className="border-line text-ink-soft rounded-full border px-3 py-1.5 text-xs"
+        >
+          {includeArchived ? "只看在服务" : "显示已停用"}
+        </Link>
         {q ? (
           <Link href="/admin/customers" className="text-muted text-xs underline">
             清除
@@ -97,7 +109,10 @@ export default async function CustomersPage({
               </thead>
               <tbody>
                 {result.items.map((customer) => (
-                  <tr key={customer.id} className="hover:bg-paper-deep/30">
+                  <tr
+                    key={customer.id}
+                    className={`hover:bg-paper-deep/30 ${customer.archivedAt ? "opacity-60" : ""}`}
+                  >
                     <td className={tdClass}>
                       <Link
                         href={`/admin/customers/${customer.id}`}
@@ -105,6 +120,11 @@ export default async function CustomersPage({
                       >
                         {customer.name}
                       </Link>
+                      {customer.archivedAt ? (
+                        <span className="ml-2 rounded-full bg-[#f1ece4] px-2 py-0.5 text-[10px] text-[#7a5b1f]">
+                          已停用
+                        </span>
+                      ) : null}
                       {customer.note ? (
                         <p className="text-muted/80 mt-0.5 max-w-56 truncate text-[11px]">
                           {customer.note}
@@ -138,7 +158,7 @@ export default async function CustomersPage({
 
       <PaginationNav
         basePath="/admin/customers"
-        params={{ q }}
+        params={{ q, archived: includeArchived ? "1" : undefined }}
         page={result.page}
         totalPages={result.totalPages}
         total={result.total}

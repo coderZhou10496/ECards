@@ -45,7 +45,7 @@ const orderListSelect = {
   packageDays: true,
   title: true,
   createdAt: true,
-  customer: { select: { id: true, name: true } },
+  customer: { select: { id: true, name: true, archivedAt: true } },
   page: { select: { id: true, slug: true, status: true } },
 } satisfies Prisma.OrderSelect;
 
@@ -100,6 +100,7 @@ export async function getOrderDetail(id: string): Promise<OrderDetail> {
           phone: true,
           wechat: true,
           note: true,
+          archivedAt: true,
           createdAt: true,
           updatedAt: true,
         },
@@ -144,9 +145,12 @@ export async function createOrder(
 
   const customer = await prisma.customer.findFirst({
     where: { id: input.customerId, deletedAt: null },
-    select: { id: true, name: true },
+    select: { id: true, name: true, archivedAt: true },
   });
   if (!customer) throw Errors.validation([{ path: "customerId", message: "客户不存在或已删除" }]);
+  if (customer.archivedAt) {
+    throw Errors.validation([{ path: "customerId", message: "客户已停用，请先在客户详情恢复" }]);
+  }
 
   const { data, replayed } = await withIdempotency(
     {

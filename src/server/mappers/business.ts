@@ -21,6 +21,7 @@ type CustomerRow = {
   phone: string | null;
   wechat: string | null;
   note: string | null;
+  archivedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -32,6 +33,7 @@ export function mapCustomer(row: CustomerRow): CustomerDto {
     phone: row.phone,
     wechat: row.wechat,
     note: row.note,
+    archivedAt: row.archivedAt ? row.archivedAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

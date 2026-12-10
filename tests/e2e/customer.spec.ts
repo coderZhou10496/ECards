@@ -8,7 +8,7 @@ const { admin } = fixtures();
  * 客户名带时间戳，避免多次运行互相干扰。
  */
 test.describe("客户新建与删除", () => {
-  test("新建客户成功跳转详情，无订单客户可删除", async ({ page }) => {
+  test("新建客户成功跳转详情，可停用/恢复，无订单客户可删除", async ({ page }) => {
     await login(page.request, admin);
 
     const name = `E2E删除客户${Date.now()}`;
@@ -23,7 +23,24 @@ test.describe("客户新建与删除", () => {
     await expect(page.getByRole("heading", { name })).toBeVisible();
     await expect(page.getByText("操作失败，请稍后重试")).toHaveCount(0);
 
-    // 2) 删除需要二次确认，确认后回到列表且不再出现该客户
+    // 2) 停用：详情页出现「已停用」，默认列表看不到，切到「显示已停用」才出现
+    await page.getByRole("button", { name: "停用客户" }).click();
+    await page.getByRole("button", { name: "确认停用" }).click();
+    await expect(page.getByText("已停用").first()).toBeVisible();
+
+    await page.goto("/admin/customers");
+    await expect(page.getByText(name)).toHaveCount(0);
+
+    await page.goto("/admin/customers?archived=1");
+    await expect(page.getByText(name)).toBeVisible();
+
+    // 3) 恢复后重新出现在默认列表
+    await page.getByText(name).click();
+    await page.getByRole("button", { name: "恢复客户" }).click();
+    await page.getByRole("button", { name: "确认恢复" }).click();
+    await expect(page.getByText("已停用")).toHaveCount(0);
+
+    // 4) 删除需要二次确认，确认后回到列表且不再出现该客户
     await page.getByRole("button", { name: "删除客户" }).click();
     await page.getByRole("button", { name: "确认删除" }).click();
 

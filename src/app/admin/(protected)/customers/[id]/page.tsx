@@ -5,6 +5,7 @@ import { getCustomerDetail } from "@/server/services/customer.service";
 import { loadOrNotFound } from "@/server/utils/page-errors";
 import { CustomerForm } from "@/features/customers/customer-form";
 import { CustomerDeleteButton } from "@/features/customers/customer-delete-button";
+import { CustomerArchiveButton } from "@/features/customers/customer-archive-button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { formatCents } from "@/lib/money";
@@ -39,9 +40,17 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
 
         <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="text-ink font-serif text-xl">{customer.name}</h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-ink font-serif text-xl">{customer.name}</h1>
+              {customer.archivedAt ? (
+                <span className="rounded-full bg-[#f1ece4] px-2 py-0.5 text-[11px] text-[#7a5b1f]">
+                  已停用
+                </span>
+              ) : null}
+            </div>
             <p className="text-muted mt-1 text-xs">
               共 {customer.orderCount} 个订单 · 建档于 {formatDateTime(customer.createdAt)}
+              {customer.archivedAt ? ` · 停用于 ${formatDateTime(customer.archivedAt)}` : ""}
             </p>
           </div>
 
@@ -56,6 +65,10 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
             <Link href="/admin/pages/new" className={secondaryButtonClass}>
               创建网页
             </Link>
+            <CustomerArchiveButton
+              customerId={customer.id}
+              archived={Boolean(customer.archivedAt)}
+            />
             <CustomerDeleteButton
               customerId={customer.id}
               name={customer.name}

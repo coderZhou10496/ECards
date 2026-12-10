@@ -140,6 +140,8 @@ model Customer {
   createdAt DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt DateTime  @updatedAt @db.Timestamptz(3)
   deletedAt DateTime? @db.Timestamptz(3)
+  /// 停用（归档）时间：列表默认隐藏、不能新建订单，但订单/网页/审计全部保留
+  archivedAt DateTime? @db.Timestamptz(3)
 
   orders Order[]
   pages  CustomPage[]
@@ -148,6 +150,7 @@ model Customer {
   @@index([name])
   @@index([phone])
   @@index([deletedAt])
+  @@index([archivedAt])
   @@map("customers")
 }
 

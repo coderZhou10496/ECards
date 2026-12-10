@@ -53,6 +53,8 @@ export type CustomerDto = {
   phone: string | null;
   wechat: string | null;
   note: string | null;
+  /** 停用时间；非空表示已停用（列表默认隐藏） */
+  archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
 };

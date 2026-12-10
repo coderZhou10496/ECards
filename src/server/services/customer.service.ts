@@ -17,13 +17,17 @@ const customerSelect = {
   phone: true,
   wechat: true,
   note: true,
+  archivedAt: true,
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.CustomerSelect;
 
-/** 客户列表：仅未软删记录，支持称呼/手机号/微信模糊搜索 */
+/**
+ * 客户列表：仅未软删记录，支持称呼/手机号/微信模糊搜索。
+ * 默认只显示在服务的客户；includeArchived 时把已停用的也带出来（列表页用「显示已停用」切换）。
+ */
 export async function listCustomers(
-  query: { q?: string },
+  query: { q?: string; includeArchived?: boolean },
   pagination: Pagination,
 ): Promise<{
   items: CustomerListItem[];
@@ -34,6 +38,7 @@ export async function listCustomers(
 }> {
   const where: Prisma.CustomerWhereInput = {
     deletedAt: null,
+    ...(query.includeArchived ? {} : { archivedAt: null }),
     ...(query.q
       ? {
           OR: [
@@ -69,10 +74,10 @@ export async function listCustomers(
   return buildPageResult(items, total, pagination);
 }
 
-/** 下拉选项：新建订单/网页时选择客户（MVP 数据量小，上限 200 条） */
+/** 下拉选项：新建订单/网页时选择客户（MVP 数据量小，上限 200 条；已停用不出现） */
 export async function listCustomerOptions(limit = 200): Promise<{ id: string; name: string }[]> {
   return prisma.customer.findMany({
-    where: { deletedAt: null },
+    where: { deletedAt: null, archivedAt: null },
     select: { id: true, name: true },
     orderBy: { createdAt: "desc" },
     take: limit,
@@ -192,6 +197,55 @@ export async function updateCustomer(
         ip: meta.ip,
         userAgent: meta.userAgent,
         metadata: { changedFields: changed.join(",") },
+      },
+      tx,
+    );
+
+    return updated;
+  });
+
+  return mapCustomer(customer);
+}
+
+/**
+ * 停用 / 恢复客户。
+ * 停用后：列表默认隐藏、新建订单的下拉里不出现、不能再建订单；订单/网页/审计全部保留。
+ * 这是「客户不合作了但数据要留」的正解，取代直接删客户。
+ */
+export async function setCustomerArchived(
+  context: AuthContext,
+  id: string,
+  archived: boolean,
+  meta: RequestMeta,
+): Promise<CustomerDto> {
+  assertPermission(context.admin.role, "customer:write");
+
+  const existing = await prisma.customer.findFirst({
+    where: { id, deletedAt: null },
+    select: { id: true, name: true, archivedAt: true },
+  });
+  if (!existing) throw Errors.notFound("客户不存在或已删除");
+
+  if (archived && existing.archivedAt) throw Errors.validation(undefined, "该客户已经是停用状态");
+  if (!archived && !existing.archivedAt) throw Errors.validation(undefined, "该客户在服务中，无需恢复");
+
+  const customer = await prisma.$transaction(async (tx) => {
+    const updated = await tx.customer.update({
+      where: { id },
+      data: { archivedAt: archived ? new Date() : null },
+      select: customerSelect,
+    });
+
+    await writeAudit(
+      {
+        actorId: context.admin.id,
+        actorName: context.admin.username,
+        action: archived ? AUDIT_ACTIONS.CUSTOMER_ARCHIVED : AUDIT_ACTIONS.CUSTOMER_RESTORED,
+        targetType: "CUSTOMER",
+        targetId: id,
+        ip: meta.ip,
+        userAgent: meta.userAgent,
+        metadata: { name: existing.name },
       },
       tx,
     );

@@ -33,7 +33,7 @@ const pageListSelect = {
   status: true,
   expireAt: true,
   updatedAt: true,
-  customer: { select: { id: true, name: true } },
+  customer: { select: { id: true, name: true, archivedAt: true } },
   order: { select: { id: true, orderNo: true } },
   template: { select: { code: true, name: true } },
 } satisfies Prisma.CustomPageSelect;
@@ -103,6 +103,7 @@ export async function getPageDetail(id: string): Promise<PageDetail> {
           phone: true,
           wechat: true,
           note: true,
+          archivedAt: true,
           createdAt: true,
           updatedAt: true,
         },
