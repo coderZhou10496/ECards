@@ -48,7 +48,6 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
 export const PAGE_STATUS_LABELS: Record<PageStatus, string> = {
   DRAFT: "草稿",
   PUBLISHED: "已发布",
-  PAUSED: "已暂停",
   EXPIRED: "已到期",
   ARCHIVED: "已归档",
 };

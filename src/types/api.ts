@@ -45,7 +45,7 @@ export type OrderStatusKey =
   | "CANCELLED"
   | "AFTER_SALES";
 
-export type PageStatusKey = "DRAFT" | "PUBLISHED" | "PAUSED" | "EXPIRED" | "ARCHIVED";
+export type PageStatusKey = "DRAFT" | "PUBLISHED" | "EXPIRED" | "ARCHIVED";
 
 export type CustomerDto = {
   id: string;

@@ -19,8 +19,8 @@ describe("decidePageAccess", () => {
     expect(decidePageAccess({ status: "EXPIRED", expireAt: future, now })).toBe("expired");
   });
 
-  it("草稿、暂停、归档都按不可用处理", () => {
-    for (const status of ["DRAFT", "PAUSED", "ARCHIVED"] as const) {
+  it("草稿与归档都按不可用处理", () => {
+    for (const status of ["DRAFT", "ARCHIVED"] as const) {
       expect(decidePageAccess({ status, expireAt: future, now })).toBe("unavailable");
     }
   });

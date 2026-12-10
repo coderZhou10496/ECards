@@ -37,7 +37,7 @@ export const pageUpdateSchema = z
 
 export const pageQuerySchema = paginationQuerySchema.extend({
   q: optionalText(64, "搜索关键词"),
-  status: z.enum(["DRAFT", "PUBLISHED", "PAUSED", "EXPIRED", "ARCHIVED"]).optional(),
+  status: z.enum(["DRAFT", "PUBLISHED", "EXPIRED", "ARCHIVED"]).optional(),
   customerId: z.string().trim().min(1).optional(),
 });
 

@@ -41,13 +41,13 @@ enum OrderStatus {
   AFTER_SALES // 售后处理中
 }
 
-/// 网页状态：PRD 四状态 + 商家「暂停」
+/// 网页状态：与《时屿前后端开发规范》3.6 的四种状态严格一致
+/// 原「暂停」语义并入 ARCHIVED（已归档），不再保留第五个枚举值
 enum PageStatus {
-  DRAFT // 草稿
-  PUBLISHED // 已发布
-  PAUSED // 已暂停
-  EXPIRED // 已到期
-  ARCHIVED // 已归档
+  DRAFT // 草稿：未公开，公开访问跳 /unavailable
+  PUBLISHED // 已发布：未过期正常展示，过期跳 /expired
+  EXPIRED // 已到期：禁止下发素材，跳 /expired
+  ARCHIVED // 已归档/已删除：禁止公开访问，跳 /unavailable
 }
 
 enum ThemeType {
@@ -77,11 +77,11 @@ enum AuditResult {
 // --------------------------- 管理员与会话 ---------------------------
 
 model Admin {
-  id       String      @id @default(cuid())
-  username String      @unique @db.VarChar(64)
+  id           String      @id @default(cuid())
+  username     String      @unique @db.VarChar(64)
   /// Argon2id 哈希，永不存明文
-  passwordHash String  @db.VarChar(255)
-  displayName  String? @db.VarChar(64)
+  passwordHash String      @db.VarChar(255)
+  displayName  String?     @db.VarChar(64)
   role         AdminRole   @default(OPERATOR)
   status       AdminStatus @default(ACTIVE)
 
@@ -109,16 +109,16 @@ model Admin {
 }
 
 model Session {
-  id     String @id @default(cuid())
-  adminId String
+  id         String    @id @default(cuid())
+  adminId    String
   /// Cookie 放明文随机串，库里只存 SHA-256，库泄露也无法冒用
-  tokenHash String   @unique @db.VarChar(64)
-  expiresAt DateTime @db.Timestamptz(3)
-  revokedAt DateTime? @db.Timestamptz(3)
-  lastSeenAt DateTime @default(now()) @db.Timestamptz(3)
-  ip         String?  @db.VarChar(45)
-  userAgent  String?  @db.VarChar(255)
-  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  tokenHash  String    @unique @db.VarChar(64)
+  expiresAt  DateTime  @db.Timestamptz(3)
+  revokedAt  DateTime? @db.Timestamptz(3)
+  lastSeenAt DateTime  @default(now()) @db.Timestamptz(3)
+  ip         String?   @db.VarChar(45)
+  userAgent  String?   @db.VarChar(255)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
 
   admin Admin @relation(fields: [adminId], references: [id], onDelete: Cascade)
 
@@ -158,15 +158,15 @@ model Order {
   /// 对外订单号：SY + yyyyMMdd + 6 位随机 base32
   orderNo String @unique @db.VarChar(32)
 
-  customerId String
-  status     OrderStatus @default(PENDING)
+  customerId  String
+  status      OrderStatus @default(PENDING)
   /// 金额（分），由后台手工录入
-  amountCents Int    @default(0)
-  currency    String @default("CNY") @db.Char(3)
+  amountCents Int         @default(0)
+  currency    String      @default("CNY") @db.Char(3)
   /// 套餐天数快照（30/90/365 或自定义）
   packageDays Int?
-  title       String? @db.VarChar(120)
-  note        String? @db.Text
+  title       String?     @db.VarChar(120)
+  note        String?     @db.Text
 
   createdById String?
   confirmedAt DateTime? @db.Timestamptz(3)
@@ -177,8 +177,8 @@ model Order {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
-  customer  Customer     @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  createdBy Admin?       @relation("OrderCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  customer  Customer    @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  createdBy Admin?      @relation("OrderCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   page      CustomPage?
 
   @@index([customerId])
@@ -190,16 +190,16 @@ model Order {
 // ---------------------------- 模板与版本 ----------------------------
 
 model Template {
-  id          String         @id @default(cuid())
+  id            String         @id @default(cuid())
   /// 模板编码，如 love-v1
-  code        String         @unique @db.VarChar(48)
-  name        String         @db.VarChar(64)
-  theme       ThemeType
-  description String?        @db.Text
-  status      TemplateStatus @default(ACTIVE)
+  code          String         @unique @db.VarChar(48)
+  name          String         @db.VarChar(64)
+  theme         ThemeType
+  description   String?        @db.Text
+  status        TemplateStatus @default(ACTIVE)
   /// 当前推荐版本号（权威版本在 TemplateVersion）
-  latestVersion Int          @default(1)
-  previewKey    String?      @db.VarChar(255)
+  latestVersion Int            @default(1)
+  previewKey    String?        @db.VarChar(255)
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
@@ -212,13 +212,13 @@ model Template {
 }
 
 model TemplateVersion {
-  id         String @id @default(cuid())
-  templateId String
-  version    Int
+  id            String  @id @default(cuid())
+  templateId    String
+  version       Int
   /// 该版本 config 的结构说明（供后台渲染表单与校验）
-  schema        Json @default("{}")
+  schema        Json    @default("{}")
   /// 新建页面的默认 config 深拷贝来源
-  defaultConfig Json @default("{}")
+  defaultConfig Json    @default("{}")
   changelog     String? @db.Text
 
   publishedAt DateTime @default(now()) @db.Timestamptz(3)
@@ -246,16 +246,15 @@ model CustomPage {
   templateVersionId String
 
   /// 页面配置结构版本，便于后续升级
-  configVersion Int    @default(1)
+  configVersion Int  @default(1)
   /// 称呼、起始日期、正文、时间轴、素材 ID 等
-  config        Json   @default("{}")
+  config        Json @default("{}")
 
   status        PageStatus @default(DRAFT)
   /// 到期时间（服务端唯一判定依据）
   expireAt      DateTime   @db.Timestamptz(3)
   effectiveFrom DateTime?  @db.Timestamptz(3)
   publishedAt   DateTime?  @db.Timestamptz(3)
-  pausedAt      DateTime?  @db.Timestamptz(3)
   archivedAt    DateTime?  @db.Timestamptz(3)
 
   viewCount     Int       @default(0)
@@ -291,18 +290,18 @@ model Asset {
   customerId String?
   kind       AssetKind
 
-  bucket    String @db.VarChar(64)
+  bucket     String  @db.VarChar(64)
   /// 对象 Key：随机路径，不含客户姓名/手机号
-  objectKey String @unique @db.VarChar(255)
-  mimeType  String @db.VarChar(100)
-  sizeBytes Int
-  width     Int?
-  height    Int?
+  objectKey  String  @unique @db.VarChar(255)
+  mimeType   String  @db.VarChar(100)
+  sizeBytes  Int
+  width      Int?
+  height     Int?
   durationMs Int?
   /// sha256，用于去重与完整性校验
-  checksum  String? @db.VarChar(64)
-  altText   String? @db.VarChar(200)
-  sortOrder Int     @default(0)
+  checksum   String? @db.VarChar(64)
+  altText    String? @db.VarChar(200)
+  sortOrder  Int     @default(0)
 
   uploadedById String?
   createdAt    DateTime  @default(now()) @db.Timestamptz(3)
@@ -321,15 +320,15 @@ model Asset {
 // ------------------------------- 续费 -------------------------------
 
 model Renewal {
-  id              String   @id @default(cuid())
-  pageId          String
+  id               String   @id @default(cuid())
+  pageId           String
   /// 关联订单（逻辑关联，可为空）
-  orderId         String?
-  addedDays       Int?
+  orderId          String?
+  addedDays        Int?
   previousExpireAt DateTime @db.Timestamptz(3)
-  newExpireAt     DateTime @db.Timestamptz(3)
-  amountCents     Int?     @default(0)
-  note            String?  @db.Text
+  newExpireAt      DateTime @db.Timestamptz(3)
+  amountCents      Int?     @default(0)
+  note             String?  @db.Text
 
   operatorId String?
   createdAt  DateTime @default(now()) @db.Timestamptz(3)
@@ -345,10 +344,10 @@ model Renewal {
 // ----------------------------- 操作日志 -----------------------------
 
 model AuditLog {
-  id        String @id @default(cuid())
-  actorId   String?
+  id         String      @id @default(cuid())
+  actorId    String?
   /// 操作人名称快照，管理员停用后日志仍可读
-  actorName String? @db.VarChar(64)
+  actorName  String?     @db.VarChar(64)
   /// 受控动作码，如 ORDER_STATUS_CHANGED / PAGE_PUBLISHED
   action     String      @db.VarChar(64)
   targetType String      @db.VarChar(32)
@@ -375,19 +374,19 @@ model AuditLog {
 // 只执行一次，重复请求直接返回首次结果；内容不一致则报 409。
 
 model IdempotencyKey {
-  id String @id @default(cuid())
+  id      String  @id @default(cuid())
   /// 幂等范围，例如 orders:create
-  scope  String @db.VarChar(48)
+  scope   String  @db.VarChar(48)
   /// 客户端生成的幂等键（限制字符集与长度，禁止写入任意内容）
-  key    String @db.VarChar(64)
+  key     String  @db.VarChar(64)
   adminId String?
 
   /// 请求体摘要（sha256），用于识别「同 key 不同内容」的误用
-  requestHash String @db.VarChar(64)
+  requestHash  String  @db.VarChar(64)
   /// 首次成功的结果快照，重复请求直接复用
   responseJson Json?
   /// 首次成功创建的资源 ID，便于排障
-  resourceId String? @db.VarChar(32)
+  resourceId   String? @db.VarChar(32)
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   /// 过期后可被清理，避免无限增长
@@ -401,10 +400,10 @@ model IdempotencyKey {
 // ----------------------------- 系统配置 -----------------------------
 
 model SystemSetting {
-  key         String   @id @db.VarChar(64)
+  key         String  @id @db.VarChar(64)
   value       Json
-  description String?  @db.VarChar(200)
-  updatedById String?  @db.VarChar(32)
+  description String? @db.VarChar(200)
+  updatedById String? @db.VarChar(32)
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)

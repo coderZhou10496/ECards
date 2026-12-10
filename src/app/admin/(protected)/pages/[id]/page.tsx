@@ -80,7 +80,7 @@ export default async function PageDetailPage({ params }: { params: Promise<{ id:
 
         <p className="mt-3 rounded-xl bg-[#fdf6e8] px-3 py-2 text-[11px] leading-6 text-[#7a5b1f]">
           当前为草稿，客户暂时无法访问；点上方「预览客户页」可查看真实效果（预览仅管理员可见）。
-          发布、暂停与二维码在阶段 6 实现，到期拦截已按 expireAt 在服务端生效。
+          发布（含下架为草稿、归档）与二维码在阶段 6 实现，到期拦截已按 expireAt 在服务端生效。
         </p>
       </section>
 

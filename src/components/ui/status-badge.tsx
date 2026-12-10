@@ -16,7 +16,6 @@ const ORDER_TONE: Record<string, string> = {
 const PAGE_TONE: Record<string, string> = {
   DRAFT: "bg-[#f2f0ee] text-[#6b625f]",
   PUBLISHED: "bg-[#e9f5ec] text-[#2f6b3c]",
-  PAUSED: "bg-[#fdf3e3] text-[#8a5a12]",
   EXPIRED: "bg-[#f4eded] text-[#8a5555]",
   ARCHIVED: "bg-[#ececec] text-[#6b6b6b]",
 };

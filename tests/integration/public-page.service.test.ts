@@ -212,10 +212,7 @@ describe("页面访问判定", () => {
     expect(result.kind).toBe("expired");
   });
 
-  it("暂停与归档都不可用", async () => {
-    await setPage({ status: "PAUSED", expireAt: future() });
-    await expect(loadLovePage(pageSlug)).resolves.toEqual({ kind: "unavailable" });
-
+  it("归档页不可用", async () => {
     await setPage({ status: "ARCHIVED" });
     await expect(loadLovePage(pageSlug)).resolves.toEqual({ kind: "unavailable" });
   });
