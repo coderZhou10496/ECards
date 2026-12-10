@@ -33,7 +33,8 @@ npm run db:seed
 npm run dev
 ```
 
-打开 http://localhost:3000 查看站点首页，后台入口 `/admin/login`（阶段 3 交付；客户 / 订单 / 网页 / 模板 / 日志见阶段 4）。
+打开 http://localhost:3000 查看站点首页；后台入口 `/admin/login`（客户 / 订单 / 网页 / 模板 / 日志）。
+客户展示页为 `/love/[slug]`，已登录管理员可加 `?preview=1` 预览草稿；`/expired`、`/unavailable` 是状态页。
 
 ## 常用脚本
 
@@ -44,7 +45,8 @@ npm run dev
 | `npm run typecheck` | TypeScript 严格类型检查 |
 | `npm run lint` / `npm run format` | ESLint / Prettier |
 | `npm test` | Vitest 单元测试 |
-| `npm run test:e2e` | Playwright 端到端测试（阶段 5 起） |
+| `npm run test:integration` | Vitest 集成测试（需要 PostgreSQL） |
+| `npm run test:e2e` | Playwright 端到端测试（需要 dev 服务器与本机 Chrome） |
 | `npm run db:up` / `db:down` | 启动 / 停止本地 PostgreSQL |
 | `npm run db:migrate` | 生成并应用迁移（开发） |
 | `npm run db:deploy` | 应用迁移（生产，只执行不生成） |
@@ -73,5 +75,15 @@ docs/              架构与接口文档
 - 密码使用 Argon2id 哈希；会话为数据库会话 + HttpOnly Cookie，可即时撤销。
 - 客户网页通过 22 位随机 slug 访问，有效期与状态由服务端判定，前端计时器仅用于展示。
 - 所有管理接口在服务端校验会话与角色，不依赖前端隐藏按钮。
+
+## 阶段进展
+
+| 阶段 | 内容 | 交付记录 |
+| --- | --- | --- |
+| 1 | 项目审查与架构设计 | `docs/阶段1-架构设计.md` |
+| 2 | 项目初始化（Next 16 + Prisma 7 + PostgreSQL 17） | `docs/阶段2-初始化记录.md` |
+| 3 | 管理员认证、会话与权限矩阵 | `docs/阶段3-认证与后台.md` |
+| 4 | 客户 / 订单 / 模板 / 网页 / 素材后台 | `docs/阶段4-核心业务后台.md` |
+| 5 | 客户展示端：love-v1 模板、访问拦截、移动端适配、e2e | `docs/阶段5-客户展示模板.md` |
 
 完整规范见 `时屿前后端开发规范.md`，阶段设计见 `docs/阶段1-架构设计.md`。

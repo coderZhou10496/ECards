@@ -60,3 +60,36 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* ============================================================
+   客户展示端动画与工具类
+   注意：动画仅做轻微位移/透明度，不遮挡文字；prefers-reduced-motion 由上方全局规则统一降级
+   ============================================================ */
+@theme {
+  --animate-heart-float: heart-float 7s ease-in-out infinite;
+  --animate-heart-float-slow: heart-float 11s ease-in-out infinite;
+}
+
+@keyframes heart-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-4deg);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translateY(-16px) rotate(6deg);
+    opacity: 0.25;
+  }
+}
+
+@layer utilities {
+  /* 相册滑动容器隐藏滚动条，避免移动端出现难看的横条 */
+  .no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}

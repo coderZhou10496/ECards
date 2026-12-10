@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, ClipboardList } from "lucide-react";
+import { ArrowLeft, ClipboardList, Eye } from "lucide-react";
 import { requirePageAdmin } from "@/server/auth/guard";
 import { getPageDetail } from "@/server/services/page.service";
 import { loadOrNotFound } from "@/server/utils/page-errors";
@@ -39,13 +39,25 @@ export default async function PageDetailPage({ params }: { params: Promise<{ id:
             </p>
           </div>
 
-          <Link
-            href={`/admin/orders/${page.order.id}`}
-            className="text-rose-deep inline-flex items-center gap-1 text-xs underline"
-          >
-            <ClipboardList aria-hidden className="h-3.5 w-3.5" />
-            订单 {page.order.orderNo}
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <a
+              href={`/love/${page.slug}?preview=1`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="border-line text-ink-soft inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs"
+            >
+              <Eye aria-hidden className="h-3.5 w-3.5" />
+              预览客户页
+            </a>
+
+            <Link
+              href={`/admin/orders/${page.order.id}`}
+              className="text-rose-deep inline-flex items-center gap-1 text-xs underline"
+            >
+              <ClipboardList aria-hidden className="h-3.5 w-3.5" />
+              订单 {page.order.orderNo}
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -66,8 +78,8 @@ export default async function PageDetailPage({ params }: { params: Promise<{ id:
         </dl>
 
         <p className="mt-3 rounded-xl bg-[#fdf6e8] px-3 py-2 text-[11px] leading-6 text-[#7a5b1f]">
-          当前为草稿，客户暂时无法访问。发布、暂停、二维码与到期拦截将在阶段 6 实现；
-          本阶段先把文案、照片、音乐与时间轴配置完整保存。
+          当前为草稿，客户暂时无法访问；点上方「预览客户页」可查看真实效果（预览仅管理员可见）。
+          发布、暂停与二维码在阶段 6 实现，到期拦截已按 expireAt 在服务端生效。
         </p>
       </section>
 
