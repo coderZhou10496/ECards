@@ -34,6 +34,7 @@ export type LovePageData = {
 
 export type LovePageResult =
   | { kind: "ok"; page: LovePageData }
+  | { kind: "notYet"; effectiveFromIso: string }
   | { kind: "expired"; expireAtIso: string }
   | { kind: "unavailable" };
 
@@ -42,6 +43,7 @@ const pageSelect = {
   slug: true,
   title: true,
   status: true,
+  effectiveFrom: true,
   expireAt: true,
   deletedAt: true,
   config: true,
@@ -54,6 +56,7 @@ type PageRow = {
   slug: string;
   title: string;
   status: PageStatusKey;
+  effectiveFrom: Date | null;
   expireAt: Date;
   deletedAt: Date | null;
   config: unknown;
@@ -113,6 +116,11 @@ export async function loadLovePage(
   });
   if (access === "unavailable") return { kind: "unavailable" };
   if (access === "expired") return { kind: "expired", expireAtIso: row.expireAt.toISOString() };
+
+  // 已发布但还没到生效日：不泄露任何内容，只告知开启日期（预览除外）
+  if (!preview && row.effectiveFrom && row.effectiveFrom.getTime() > Date.now()) {
+    return { kind: "notYet", effectiveFromIso: row.effectiveFrom.toISOString() };
+  }
 
   // MVP 只实现了 love-v1，其他主题或配置结构损坏一律按不可用处理，避免把半成品放给客户
   if (row.template.code !== LOVE_TEMPLATE) return { kind: "unavailable" };

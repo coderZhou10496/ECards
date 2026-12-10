@@ -61,7 +61,12 @@ function isThemePath(pathname: string): boolean {
 }
 
 function isLovePath(pathname: string): boolean {
-  return isThemePath(pathname) || pathname === "/expired" || pathname === "/unavailable";
+  return (
+    isThemePath(pathname) ||
+    pathname === "/expired" ||
+    pathname === "/unavailable" ||
+    pathname === "/not-yet"
+  );
 }
 
 function isAdminApi(pathname: string): boolean {

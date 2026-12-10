@@ -69,6 +69,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   PASSWORD_CHANGE_FAILED: "修改密码失败",
   CUSTOMER_CREATED: "新建客户",
   CUSTOMER_UPDATED: "编辑客户",
+  CUSTOMER_DELETED: "删除客户",
   ORDER_CREATED: "创建订单",
   ORDER_UPDATED: "修改订单",
   ORDER_STATUS_CHANGED: "订单状态变更",

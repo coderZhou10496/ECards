@@ -4,6 +4,7 @@ import { requirePageAdmin } from "@/server/auth/guard";
 import { getCustomerDetail } from "@/server/services/customer.service";
 import { loadOrNotFound } from "@/server/utils/page-errors";
 import { CustomerForm } from "@/features/customers/customer-form";
+import { CustomerDeleteButton } from "@/features/customers/customer-delete-button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { formatCents } from "@/lib/money";
@@ -55,6 +56,11 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
             <Link href="/admin/pages/new" className={secondaryButtonClass}>
               创建网页
             </Link>
+            <CustomerDeleteButton
+              customerId={customer.id}
+              name={customer.name}
+              orderCount={customer.orderCount}
+            />
           </div>
         </div>
       </header>

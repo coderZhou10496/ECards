@@ -51,6 +51,7 @@ describe("resolveHostRoute", () => {
     expect(route("love.shiyuweb.cn", "/love/abcdef")).toEqual({ type: "next" });
     expect(route("love.shiyuweb.cn", "/expired")).toEqual({ type: "next" });
     expect(route("love.shiyuweb.cn", "/unavailable")).toEqual({ type: "next" });
+    expect(route("love.shiyuweb.cn", "/not-yet")).toEqual({ type: "next" });
     expect(route("love.shiyuweb.cn", "/api/public/love/abc/assets/xyz")).toEqual({
       type: "next",
     });

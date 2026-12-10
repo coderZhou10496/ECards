@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getAuthContext } from "@/server/auth/guard";
 import { loadLovePage } from "@/server/services/public-page.service";
 import { daysTogether } from "@/lib/love-days";
+import { formatDateOnly } from "@/server/utils/datetime";
 import { LoveExperience } from "@/features/love/love-experience";
 import { PreviewBanner } from "@/features/love/preview-banner";
 import type { LovePhoto } from "@/features/love/photo-gallery";
@@ -37,6 +38,10 @@ export default async function LovePage({ params, searchParams }: PageProps) {
   // 规范 3.6：未发布/归档跳失效页，到期跳到期页（服务端跳转，不带任何客户数据）
   if (result.kind === "unavailable") redirect("/unavailable");
   if (result.kind === "expired") redirect("/expired");
+  if (result.kind === "notYet") {
+    // 只带开启日期（业务日期，不含任何客户内容）
+    redirect(`/not-yet?d=${formatDateOnly(new Date(result.effectiveFromIso))}`);
+  }
 
   const { config, assetUrls } = result.page;
 

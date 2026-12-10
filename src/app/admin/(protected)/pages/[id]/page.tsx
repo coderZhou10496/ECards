@@ -7,11 +7,13 @@ import { loadOrNotFound } from "@/server/utils/page-errors";
 import { PageConfigForm } from "@/features/pages/page-config-form";
 import { PageShare } from "@/features/pages/page-share";
 import { PageStatusActions } from "@/features/pages/page-status-actions";
+import { PageScheduleForm } from "@/features/pages/page-schedule-form";
 import { availablePageActions, PAGE_ACTION_PERMISSIONS } from "@/lib/page-status";
 import { can } from "@/server/policies/roles";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { cardClass } from "@/components/ui/styles";
+import { formatDateOnly } from "@/server/utils/datetime";
 
 export const metadata = { title: "网页配置", robots: { index: false, follow: false } };
 
@@ -96,6 +98,11 @@ export default async function PageDetailPage({ params }: { params: Promise<{ id:
       <section className={`${cardClass} px-5 py-4`}>
         <h2 className="text-ink mb-3 font-serif text-base">网页状态</h2>
         <PageStatusActions pageId={page.id} current={page.status} actions={actions} />
+        <PageScheduleForm
+          pageId={page.id}
+          effectiveFrom={formatDateOnly(new Date(page.effectiveFrom ?? page.createdAt))}
+          expireOn={formatDateOnly(new Date(page.expireAt))}
+        />
       </section>
 
       <PageShare pageId={page.id} slug={page.slug} status={page.status} />

@@ -19,6 +19,8 @@ export const pageCreateSchema = z
     packageDays: z.number().int().min(1).max(3650).optional(),
     /** 自定义到期日：按当天 23:59:59 失效 */
     expireAt: dateOnly.optional(),
+    /** 生效日期：留空=创建即生效；未来日期则在发布后，到该日 0 点才对外开启 */
+    effectiveFrom: dateOnly.optional(),
   })
   .refine((value) => value.packageDays !== undefined || value.expireAt !== undefined, {
     message: "请选择套餐天数或自定义到期日",
@@ -30,10 +32,14 @@ export const pageUpdateSchema = z
     title: z.string().trim().min(1, "请填写网页标题").max(120).optional(),
     /** 结构由模板决定，进入 service 后按模板校验 */
     config: z.unknown().optional(),
+    /** 允许调整生效日期（早于到期时间），用于「明天再开放」这类排期 */
+    effectiveFrom: dateOnly.optional(),
   })
-  .refine((value) => value.title !== undefined || value.config !== undefined, {
-    message: "没有需要保存的修改",
-  });
+  .refine(
+    (value) =>
+      value.title !== undefined || value.config !== undefined || value.effectiveFrom !== undefined,
+    { message: "没有需要保存的修改" },
+  );
 
 /** 网页发布/下架/归档/恢复：动作码固定，不接受任意状态字符串 */
 export const pageStatusActionSchema = z.object({

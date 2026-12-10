@@ -25,5 +25,5 @@ export const POST = withApi(async (request) => {
   const input = await readJson(request, customerCreateSchema);
   const customer = await createCustomer(context, input, requestMeta(request));
 
-  return created(customer, "客户已创建");
+  return created({ customer }, "客户已创建");
 });

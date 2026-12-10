@@ -184,6 +184,14 @@ export async function createPage(
   const expireAt = computeExpireAt(input);
   const now = new Date();
 
+  // 生效日期：留空立即生效；可以排到未来，但必须早于到期时间，否则网页永远没有可访问窗口
+  const effectiveFrom = input.effectiveFrom
+    ? startOfDayInZone(parseDateOnly(input.effectiveFrom))
+    : now;
+  if (effectiveFrom.getTime() >= expireAt.getTime()) {
+    throw Errors.validation([{ path: "effectiveFrom", message: "生效日期必须早于到期时间" }]);
+  }
+
   for (let attempt = 0; attempt < SLUG_RETRY; attempt += 1) {
     const slug = generateSlug();
     try {
@@ -199,7 +207,7 @@ export async function createPage(
             configVersion: 1,
             config: config as unknown as Prisma.InputJsonValue,
             status: "DRAFT",
-            effectiveFrom: now,
+            effectiveFrom,
             expireAt,
             createdById: context.admin.id,
           },
@@ -256,12 +264,19 @@ export async function updatePage(
 
   const page = await prisma.customPage.findFirst({
     where: { id, deletedAt: null },
-    select: { id: true, title: true, config: true, template: { select: { code: true } } },
+    select: {
+      id: true,
+      title: true,
+      config: true,
+      expireAt: true,
+      template: { select: { code: true } },
+    },
   });
   if (!page) throw Errors.notFound("网页不存在或已删除");
 
   const changedFields: string[] = [];
   let nextConfig: unknown | undefined;
+  let nextEffectiveFrom: Date | undefined;
 
   if (input.title !== undefined && input.title !== page.title) {
     changedFields.push("title");
@@ -289,6 +304,14 @@ export async function updatePage(
     }
   }
 
+  if (input.effectiveFrom !== undefined) {
+    nextEffectiveFrom = startOfDayInZone(parseDateOnly(input.effectiveFrom));
+    if (nextEffectiveFrom.getTime() >= page.expireAt.getTime()) {
+      throw Errors.validation([{ path: "effectiveFrom", message: "生效日期必须早于到期时间" }]);
+    }
+    changedFields.push("effectiveFrom");
+  }
+
   if (changedFields.length === 0) throw Errors.validation(undefined, "内容没有变化");
 
   await prisma.$transaction(async (tx) => {
@@ -299,6 +322,7 @@ export async function updatePage(
         ...(nextConfig !== undefined
           ? { config: nextConfig as Prisma.InputJsonValue, configVersion: 1 }
           : {}),
+        ...(nextEffectiveFrom !== undefined ? { effectiveFrom: nextEffectiveFrom } : {}),
       },
     });
 

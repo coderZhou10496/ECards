@@ -201,3 +201,51 @@ export async function updateCustomer(
 
   return mapCustomer(customer);
 }
+
+/**
+ * 删除客户（软删除）。
+ * 有订单或网页时拒绝：这些记录仍需要客户归属，直接删会让业务数据悬空；
+ * 确需停止合作，保留档案并在备注中说明即可。
+ */
+export async function deleteCustomer(
+  context: AuthContext,
+  id: string,
+  meta: RequestMeta,
+): Promise<{ deleted: true }> {
+  assertPermission(context.admin.role, "customer:write");
+
+  const customer = await prisma.customer.findFirst({
+    where: { id, deletedAt: null },
+    select: {
+      id: true,
+      name: true,
+      _count: { select: { orders: true, pages: true } },
+    },
+  });
+  if (!customer) throw Errors.notFound("客户不存在或已删除");
+
+  if (customer._count.orders > 0 || customer._count.pages > 0) {
+    throw Errors.conflict(
+      `该客户已有 ${customer._count.orders} 个订单、${customer._count.pages} 个网页，不能删除；如需停用请保留档案`,
+    );
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.customer.update({ where: { id }, data: { deletedAt: new Date() } });
+    await writeAudit(
+      {
+        actorId: context.admin.id,
+        actorName: context.admin.username,
+        action: AUDIT_ACTIONS.CUSTOMER_DELETED,
+        targetType: "CUSTOMER",
+        targetId: id,
+        ip: meta.ip,
+        userAgent: meta.userAgent,
+        metadata: { name: customer.name },
+      },
+      tx,
+    );
+  });
+
+  return { deleted: true };
+}

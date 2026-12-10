@@ -44,6 +44,7 @@ export function PageCreateForm({
   const [validityMode, setValidityMode] = useState<"package" | "custom">("package");
   const [packageDays, setPackageDays] = useState(String(PACKAGE_DAYS[0]));
   const [expireAt, setExpireAt] = useState("");
+  const [effectiveFrom, setEffectiveFrom] = useState("");
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -74,6 +75,7 @@ export function PageCreateForm({
           partnerB,
           startDate,
           ...(validityMode === "package" ? { packageDays: Number(packageDays) } : { expireAt }),
+          ...(effectiveFrom ? { effectiveFrom } : {}),
         },
       });
 
@@ -227,6 +229,27 @@ export function PageCreateForm({
             <p className="text-[11px] text-[#9b3b3b]">{errors.packageDays}</p>
           ) : null}
           {errors.expireAt ? <p className="text-[11px] text-[#9b3b3b]">{errors.expireAt}</p> : null}
+        </div>
+
+        <div className="space-y-1.5 sm:col-span-2">
+          <label className={labelClass} htmlFor="page-effective-from">
+            生效日期（可选）
+          </label>
+          <input
+            id="page-effective-from"
+            type="date"
+            className={`${inputClass} sm:w-52`}
+            value={effectiveFrom}
+            max={expireAt || undefined}
+            onChange={(event) => setEffectiveFrom(event.target.value)}
+          />
+          <p className="text-muted/80 text-[11px] leading-6">
+            留空 = 发布后立即开启；填未来日期（如明天），发布后客户会先看到「还没开启 + 开启日期」，
+            到当天 0 点自动开放。
+          </p>
+          {errors.effectiveFrom ? (
+            <p className="text-[11px] text-[#9b3b3b]">{errors.effectiveFrom}</p>
+          ) : null}
         </div>
       </div>
 
