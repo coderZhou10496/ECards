@@ -25,7 +25,9 @@
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
     "db:reset": "prisma migrate reset --force && prisma generate && prisma db seed",
-    "test:integration": "vitest run --config vitest.integration.config.ts"
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "demo:page": "tsx scripts/demo-page.ts",
+    "demo:clean": "tsx scripts/demo-clean.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "7.0.12",

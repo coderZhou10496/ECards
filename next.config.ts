@@ -4,6 +4,8 @@ const nextConfig: NextConfig = {
   // Next.js 以服务端应用方式运行，禁止静态导出
   output: "standalone",
   poweredByHeader: false,
+  // 关闭开发态左下角的 Next 指示器，避免干扰本地验收与截图
+  devIndicators: false,
   reactStrictMode: true,
   // 客户页与后台均为个性化/鉴权内容，不做全站级缓存
   experimental: {},

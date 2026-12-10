@@ -31,6 +31,9 @@ npm run db:seed
 
 # 6. 启动开发服务器
 npm run dev
+
+# 7.（可选）生成一条演示数据：一个已发布的恋爱纪念日网页
+npm run demo:page
 ```
 
 打开 http://localhost:3000 查看站点首页；后台入口 `/admin/login`（客户 / 订单 / 网页 / 模板 / 日志）。
@@ -68,6 +71,8 @@ npm run dev
 | `npm run db:deploy` | 应用迁移（生产，只执行不生成） |
 | `npm run db:seed` | 写入种子数据（幂等） |
 | `npm run db:reset` | 重置数据库并重新种子（仅本地） |
+| `npm run demo:page` | 生成本地演示网页（演示客户 + 已发布页 + 示例图），打印客户页与后台地址 |
+| `npm run demo:clean` | 删除演示数据（只删带演示标记的客户/订单/网页/素材） |
 
 ## 目录结构
 
