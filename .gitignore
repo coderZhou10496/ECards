@@ -17,6 +17,7 @@ next-env.d.ts
 .env
 .env.*
 !.env.example
+!.env.production.example
 
 # prisma 生成产物（由 prisma generate 重建，不入库）
 /src/server/db/generated/

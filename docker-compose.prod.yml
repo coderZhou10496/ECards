@@ -1,0 +1,62 @@
+# 生产编排：PostgreSQL + Next.js 应用
+# 用法（在项目根目录，先准备好 .env.production）：
+#   docker compose -f docker-compose.prod.yml up -d --build
+#   docker compose -f docker-compose.prod.yml exec web npx prisma db seed   # 仅首次
+#
+# 安全边界：
+# - 数据库不映射任何宿主机端口，只在 compose 内网可达
+# - 应用只监听 127.0.0.1:3000，公网访问统一走宿主机 Nginx（见 deploy/nginx）
+name: shiyu
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: shiyu-postgres
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    environment:
+      TZ: Asia/Shanghai
+      PGTZ: Asia/Shanghai
+    volumes:
+      - shiyu-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ecards -d ecards"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: shiyu-web
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env.production
+    ports:
+      # 仅绑定回环地址：公网只经过 Nginx + HTTPS
+      - "127.0.0.1:3000:3000"
+    volumes:
+      # 本地存储持久化：图片/音频落在这里，重建容器不会丢
+      - shiyu-storage:/data/storage
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  shiyu-pgdata:
+    name: shiyu-pgdata
+  shiyu-storage:
+    name: shiyu-storage

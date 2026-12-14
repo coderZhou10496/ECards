@@ -1,0 +1,13 @@
+node_modules
+.next
+.storage
+.git
+.env
+.env.local
+.env.production
+test-results
+playwright-report
+.playwright
+docs/assets
+*.log
+.DS_Store
