@@ -32,6 +32,8 @@ export function PageConfigForm({ page }: { page: PageDetail }) {
   const [message, setMessage] = useState<{ type: "ok" | "error"; text: string } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busyAssetId, setBusyAssetId] = useState<string | null>(null);
+  /** 有未保存修改：相册/封面等操作只改本地状态，必须点保存才落库 */
+  const [dirty, setDirty] = useState(false);
 
   const images = useMemo(() => assets.filter((asset) => asset.kind === "IMAGE"), [assets]);
   const audios = useMemo(() => assets.filter((asset) => asset.kind === "AUDIO"), [assets]);
@@ -39,6 +41,7 @@ export function PageConfigForm({ page }: { page: PageDetail }) {
 
   function patchConfig(patch: Partial<LoveConfig>) {
     setConfig((prev) => ({ ...prev, ...patch }));
+    setDirty(true);
   }
 
   async function handleUpload(file: File, kind: "IMAGE" | "AUDIO") {
@@ -57,10 +60,19 @@ export function PageConfigForm({ page }: { page: PageDetail }) {
         timeoutMs: 60_000,
       });
       setAssets((prev) => [...prev, data.asset]);
-      setMessage({ type: "ok", text: kind === "IMAGE" ? "图片已上传" : "音频已上传" });
 
-      if (kind === "AUDIO" && !config.musicAssetId) {
-        patchConfig({ musicAssetId: data.asset.id });
+      if (kind === "IMAGE") {
+        // 上传即入相册：省掉「上传→再加入相册→再保存」三步，避免只传图却没进相册
+        setConfig((prev) => ({
+          ...prev,
+          photos: [...prev.photos, { assetId: data.asset.id, caption: "" }],
+          coverAssetId: prev.coverAssetId ?? data.asset.id,
+        }));
+        setDirty(true);
+        setMessage({ type: "ok", text: "图片已上传并加入相册，记得点右下角保存" });
+      } else {
+        setMessage({ type: "ok", text: "音频已上传" });
+        if (!config.musicAssetId) patchConfig({ musicAssetId: data.asset.id });
       }
     } catch (cause) {
       setMessage({
@@ -131,6 +143,7 @@ export function PageConfigForm({ page }: { page: PageDetail }) {
         json: { title, config },
       });
       setMessage({ type: "ok", text: "页面配置已保存" });
+      setDirty(false);
       router.refresh();
     } catch (cause) {
       if (cause instanceof ApiError) {
@@ -251,7 +264,7 @@ export function PageConfigForm({ page }: { page: PageDetail }) {
           <div>
             <h2 className="text-ink text-sm font-medium">照片与封面</h2>
             <p className="text-muted mt-1 text-[11px]">
-              支持 JPG / PNG / WebP，单张不超过 {8}MB；上传后选择「加入相册」。
+              支持 JPG / PNG / WebP，单张不超过 {8}MB；上传后自动加入相册，首图自动设为封面。
             </p>
           </div>
 
@@ -533,11 +546,19 @@ export function PageConfigForm({ page }: { page: PageDetail }) {
 
       <div className="border-line sticky bottom-0 -mx-4 border-t bg-[#faf7f4]/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-2xl sm:border">
         <div className="flex items-center justify-between gap-3">
-          <p className="text-muted text-[11px]">
-            本区只保存内容配置；发布 / 下架 / 归档在页面顶部的「网页状态」中操作。
+          <p className="text-[11px]">
+            {dirty ? (
+              <span className="text-[#9b3b3b]">
+                有未保存的修改（相册、封面、文案都需点右侧按钮才生效）
+              </span>
+            ) : (
+              <span className="text-muted">
+                本区只保存内容配置；发布 / 下架 / 归档在页面顶部的「网页状态」中操作。
+              </span>
+            )}
           </p>
           <button type="submit" className={primaryButtonClass} disabled={submitting}>
-            {submitting ? "保存中…" : "保存配置"}
+            {submitting ? "保存中…" : dirty ? "保存配置 *" : "保存配置"}
           </button>
         </div>
       </div>
