@@ -6,6 +6,9 @@ import { defineConfig } from "vitest/config";
 loadEnv({ path: ".env.local" });
 loadEnv();
 
+// 测试一律走本地磁盘驱动：避免跑一次测试就往真实 OSS Bucket 里写/删对象
+process.env.STORAGE_DRIVER = "local";
+
 export default defineConfig({
   // 直接使用 Vite 内置的 tsconfig paths 解析（替代 vite-tsconfig-paths）
   resolve: { tsconfigPaths: true },
