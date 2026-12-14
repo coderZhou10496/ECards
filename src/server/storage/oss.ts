@@ -5,9 +5,9 @@ import type { StorageDriver, StorageObject } from "@/server/storage";
 
 /**
  * 阿里云 OSS 驱动（私有 Bucket）。
- * 访问策略：Bucket 不开放公共读，文件只通过服务端受控代理下发
- * （/api/admin/assets/:id/content 与 /api/public/love/:slug/assets/:assetId），
- * 因此掌握对象 Key 也无法绕过网页有效期。需要直接外链时再启用 static 域 + 签名 URL。
+ * 访问策略：Bucket 不开放公共读。图片先经后端鉴权/访问判定，再 302 到限时签名 URL，
+ * 由 OSS 直接下发（省钱、省带宽、支持 Range 与 CDN 缓存）；
+ * 签名生成失败或素材仍在本地时，退回服务端代理读取。
  */
 export type OssConfig = {
   region: string;
@@ -16,6 +16,11 @@ export type OssConfig = {
   accessKeySecret: string;
   endpoint?: string;
 };
+
+/** 对象 Key 随机且不可变，签名响应可让 OSS/CDN 长缓存，避免重复回源 */
+const SIGNED_RESPONSE_HEADERS = {
+  "cache-control": "public, max-age=31536000, immutable",
+} as const;
 
 function isNotFound(error: unknown): boolean {
   const code = (error as { code?: string }).code ?? "";
@@ -75,5 +80,17 @@ export class OssStorageDriver implements StorageDriver {
     } catch {
       return false;
     }
+  }
+
+  /**
+   * 生成限时 GET 签名地址。expires 为剩余秒数（ali-oss 内部按当前时间相加）。
+   * 返回值形如 https://<bucket>.<region>.aliyuncs.com/objects/2026/12/xxx.jpg?Expires=...&Signature=...
+   */
+  async signedUrl(key: string, ttlSeconds: number): Promise<string> {
+    return this.client.signatureUrl(key, {
+      expires: ttlSeconds,
+      method: "GET",
+      response: SIGNED_RESPONSE_HEADERS,
+    });
   }
 }

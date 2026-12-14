@@ -11,6 +11,12 @@ export interface StorageDriver {
   get(key: string): Promise<Buffer>;
   remove(key: string): Promise<void>;
   exists(key: string): Promise<boolean>;
+  /**
+   * 可选能力：生成限时直读地址（OSS 私有 Bucket 签名 URL）。
+   * 只用于「读取范围受控」的素材——后端先做完访问判定，再 302 到签名地址，
+   * 让图片由 OSS 直接下发，不再占用应用带宽与内存。本地驱动不提供此能力。
+   */
+  signedUrl?(key: string, ttlSeconds: number): Promise<string>;
 }
 
 const KEY_PATTERN = /^[a-z0-9/_-]+\.[a-z0-9]{2,5}$/;
@@ -99,6 +105,16 @@ export async function storage(): Promise<StorageDriver> {
 /** 仅测试使用：清空驱动缓存，便于切换 STORAGE_DRIVER 后重新装配 */
 export function resetStorageCache(): void {
   cached = null;
+}
+
+/**
+ * 读取「切换驱动前」留在本地磁盘上的旧对象。
+ * 只在素材元数据写着 bucket=local 时才会走到这里，用于 STORAGE_DRIVER 由
+ * local 切到 oss 后的过渡期兜底（配合 npm run storage:migrate 迁完即不再命中）。
+ */
+export async function readLocalObject(key: string): Promise<Buffer> {
+  const local = new LocalStorageDriver(serverEnv().LOCAL_STORAGE_DIR);
+  return local.get(key);
 }
 
 export { assetContentUrl } from "@/lib/assets";

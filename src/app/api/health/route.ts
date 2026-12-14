@@ -15,6 +15,8 @@ export async function GET() {
         data: {
           status: "ok",
           database: "up",
+          // 存储驱动只报类型，不暴露 bucket/endpoint
+          storage: process.env.STORAGE_DRIVER === "oss" ? "oss" : "local",
           latencyMs: Date.now() - startedAt,
           time: new Date().toISOString(),
         },

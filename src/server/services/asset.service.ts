@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import type { AssetKind } from "@/server/db/generated/enums";
+import { decideAssetDelivery } from "@/lib/asset-delivery";
 import { referencedAssetIds } from "@/lib/validators/page-config.schema";
 import { serverEnv } from "@/lib/env";
 import type { AuthContext } from "@/server/auth/guard";
@@ -8,11 +9,16 @@ import { prisma } from "@/server/db";
 import { mapAsset } from "@/server/mappers/business";
 import { assertPermission } from "@/server/policies/roles";
 import { AUDIT_ACTIONS, writeAudit } from "@/server/services/audit.service";
-import { storage, storageBucket } from "@/server/storage";
+import { readLocalObject, storage, storageBucket } from "@/server/storage";
 import { sniffFileType } from "@/server/storage/validate";
 import { Errors } from "@/server/utils/errors";
 import type { RequestMeta } from "@/server/utils/request";
 import type { AssetDto } from "@/types/api";
+
+/** 素材下发方式：签名 URL 直读，或服务端代理读流 */
+export type AssetDelivery =
+  | { mode: "stream"; body: Buffer; mimeType: string }
+  | { mode: "redirect"; url: string; mimeType: string };
 
 const assetSelect = {
   id: true,
@@ -204,14 +210,67 @@ export async function deleteAsset(
   return { deleted: true };
 }
 
-/** 受控读取：只有通过后台鉴权的请求才能拿到文件内容 */
-export async function readAssetContent(id: string): Promise<{ body: Buffer; mimeType: string }> {
+type AssetForDelivery = { objectKey: string; mimeType: string; bucket: string };
+
+async function loadAssetForDelivery(id: string): Promise<AssetForDelivery> {
   const asset = await prisma.asset.findFirst({
     where: { id, deletedAt: null },
-    select: { objectKey: true, mimeType: true },
+    select: { objectKey: true, mimeType: true, bucket: true },
   });
   if (!asset) throw Errors.notFound("素材不存在或已删除");
+  return asset;
+}
 
-  const body = await (await storage()).get(asset.objectKey);
-  return { body, mimeType: asset.mimeType };
+/** 尝试生成签名地址；不满足条件或签名失败返回 null，调用方退回代理读取 */
+async function trySignedUrl(asset: AssetForDelivery): Promise<string | null> {
+  const driver = await storage();
+  const decision = decideAssetDelivery({
+    driverSupportsSignedUrl: typeof driver.signedUrl === "function",
+    assetBucket: asset.bucket,
+    currentBucket: storageBucket(),
+  });
+  if (decision !== "direct" || !driver.signedUrl) return null;
+
+  try {
+    return await driver.signedUrl(asset.objectKey, serverEnv().SIGNED_URL_TTL_SECONDS);
+  } catch {
+    // 密钥失效等异常不阻断展示，退回服务端代理
+    return null;
+  }
+}
+
+/**
+ * 解析素材下发方式。
+ * - OSS 驱动且元数据 bucket 一致 → 优先签名 URL，由 OSS 直接下发；
+ * - 本地驱动，或素材仍是切换前留在本地磁盘的旧对象 → 服务端读流下发。
+ */
+export async function resolveAssetDelivery(id: string): Promise<AssetDelivery> {
+  const asset = await loadAssetForDelivery(id);
+
+  const url = await trySignedUrl(asset);
+  if (url) return { mode: "redirect", url, mimeType: asset.mimeType };
+
+  return { mode: "stream", body: await readAssetBody(asset), mimeType: asset.mimeType };
+}
+
+/** 读对象内容；旧本地对象在当前驱动里不存在时，回落到本地磁盘 */
+async function readAssetBody(asset: AssetForDelivery): Promise<Buffer> {
+  try {
+    return await (await storage()).get(asset.objectKey);
+  } catch (error) {
+    if (asset.bucket === "local") {
+      try {
+        return await readLocalObject(asset.objectKey);
+      } catch {
+        // 本地也没有，按原错误抛出
+      }
+    }
+    throw error;
+  }
+}
+
+/** 受控读取：只要字节流（导出、测试等场景） */
+export async function readAssetContent(id: string): Promise<{ body: Buffer; mimeType: string }> {
+  const asset = await loadAssetForDelivery(id);
+  return { body: await readAssetBody(asset), mimeType: asset.mimeType };
 }
