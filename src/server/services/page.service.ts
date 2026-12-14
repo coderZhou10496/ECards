@@ -20,6 +20,7 @@ import { addDays, parseDateOnly, startOfDayInZone } from "@/server/utils/datetim
 import { mapAsset, mapCustomer, mapPageListItem } from "@/server/mappers/business";
 import { assertPermission } from "@/server/policies/roles";
 import { AUDIT_ACTIONS, writeAudit } from "@/server/services/audit.service";
+import { purgeAssets } from "@/server/services/asset.service";
 import { Errors } from "@/server/utils/errors";
 import { buildPageResult, type Pagination } from "@/server/utils/pagination";
 import type { RequestMeta } from "@/server/utils/request";
@@ -341,6 +342,14 @@ export async function updatePage(
       tx,
     );
   });
+
+  // 从配置里摘掉的素材同步清理（含 OSS 对象），避免云端留下无人引用的图片
+  if (nextConfig !== undefined) {
+    const before = new Set(referencedAssetIds(page.config));
+    const after = new Set(referencedAssetIds(nextConfig));
+    const removed = [...before].filter((assetId) => !after.has(assetId));
+    await purgeAssets(removed, "config-removed");
+  }
 
   return getPageDetail(id);
 }

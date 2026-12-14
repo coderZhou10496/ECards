@@ -91,7 +91,14 @@ export function PageConfigForm({ page }: { page: PageDetail }) {
     try {
       await apiRequest(`/api/admin/assets/${assetId}`, { method: "DELETE" });
       setAssets((prev) => prev.filter((asset) => asset.id !== assetId));
-      setMessage({ type: "ok", text: "素材已删除" });
+      // 服务端已把该图从封面/相册/音乐里摘除，本地状态同步，避免保存时又写回去
+      setConfig((prev) => ({
+        ...prev,
+        photos: prev.photos.filter((photo) => photo.assetId !== assetId),
+        ...(prev.coverAssetId === assetId ? { coverAssetId: null } : {}),
+        ...(prev.musicAssetId === assetId ? { musicAssetId: null } : {}),
+      }));
+      setMessage({ type: "ok", text: "图片已删除（云端文件同步清除）" });
     } catch (cause) {
       setMessage({
         type: "error",
@@ -264,7 +271,11 @@ export function PageConfigForm({ page }: { page: PageDetail }) {
           <div>
             <h2 className="text-ink text-sm font-medium">照片与封面</h2>
             <p className="text-muted mt-1 text-[11px]">
-              支持 JPG / PNG / WebP，单张不超过 {8}MB；上传后自动加入相册，首图自动设为封面。
+              支持 JPG / PNG / WebP，超过 5MB
+              会自动压缩后上传；上传后自动加入相册，首图自动设为封面。
+            </p>
+            <p className="text-muted/80 mt-0.5 text-[11px]">
+              「移出相册」并保存后，该图片会连同云端文件一起删除，不可恢复。
             </p>
           </div>
 

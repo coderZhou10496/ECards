@@ -117,4 +117,10 @@ export async function readLocalObject(key: string): Promise<Buffer> {
   return local.get(key);
 }
 
+/** 删除本地磁盘上的旧对象（切 OSS 后清理残留，deleteAsset 时调用） */
+export async function removeLocalObject(key: string): Promise<void> {
+  const local = new LocalStorageDriver(serverEnv().LOCAL_STORAGE_DIR);
+  await local.remove(key);
+}
+
 export { assetContentUrl } from "@/lib/assets";

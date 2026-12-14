@@ -52,7 +52,8 @@ const envSchema = z
     SIGNED_URL_TTL_SECONDS: z.coerce.number().int().min(30).max(3600).default(300),
     UPLOAD_URL_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(600),
 
-    MAX_IMAGE_SIZE_MB: z.coerce.number().int().min(1).max(50).default(8),
+    /** 原图上传上限：超过即拒绝；5MB～该值的图片会被自动压到 5MB 以内 */
+    MAX_IMAGE_SIZE_MB: z.coerce.number().int().min(1).max(50).default(30),
     MAX_AUDIO_SIZE_MB: z.coerce.number().int().min(1).max(50).default(10),
 
     CRON_SECRET: z.string().min(16).optional(),

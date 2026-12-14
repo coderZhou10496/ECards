@@ -88,6 +88,42 @@ export function referencedAssetIds(config: unknown): string[] {
   return [...ids];
 }
 
+/**
+ * 从页面配置中摘掉某个素材的所有引用（封面、背景音乐、相册）。
+ * 删除素材时用于避免页面残留指向已删文件的引用，返回是否真的改动了配置。
+ */
+export function removeAssetFromConfig(
+  config: unknown,
+  assetId: string,
+): { config: Record<string, unknown>; changed: boolean } {
+  if (!config || typeof config !== "object") return { config: {}, changed: false };
+
+  const value = { ...(config as Record<string, unknown>) };
+  let changed = false;
+
+  if (value.coverAssetId === assetId) {
+    value.coverAssetId = null;
+    changed = true;
+  }
+  if (value.musicAssetId === assetId) {
+    value.musicAssetId = null;
+    changed = true;
+  }
+
+  if (Array.isArray(value.photos)) {
+    const kept = value.photos.filter((photo) => {
+      if (!photo || typeof photo !== "object") return true;
+      return (photo as Record<string, unknown>).assetId !== assetId;
+    });
+    if (kept.length !== value.photos.length) {
+      value.photos = kept;
+      changed = true;
+    }
+  }
+
+  return { config: value, changed };
+}
+
 /** 创建网页时的初始配置：只带必填的称呼与起始日，其余留给编辑页补充 */
 export function initialLoveConfig(
   partnerA: string,

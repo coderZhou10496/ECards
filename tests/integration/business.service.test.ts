@@ -269,7 +269,7 @@ describe("网页与素材", () => {
     ).rejects.toMatchObject({ code: "UNSUPPORTED_MEDIA_TYPE" });
   });
 
-  it("被配置引用的素材不能删除", async () => {
+  it("删除被配置引用的素材：自动摘除引用并删除物理文件", async () => {
     const assets = await assetService.listAssets({ pageId });
     const cover = assets[0];
     expect(cover).toBeDefined();
@@ -284,31 +284,44 @@ describe("网页与素材", () => {
       meta,
     );
 
-    await expect(assetService.deleteAsset(context, cover!.id, meta)).rejects.toMatchObject({
-      code: "ASSET_IN_USE",
-    });
-  });
-
-  it("移出配置后可删除素材（软删 + 物理文件清理）", async () => {
-    const assets = await assetService.listAssets({ pageId });
-    const cover = assets[0]!;
-
-    const current = await pageService.getPageDetail(pageId);
-    const config = current.config as Record<string, unknown>;
-    await pageService.updatePage(
-      context,
-      pageId,
-      { config: { ...config, coverAssetId: null } },
-      meta,
-    );
-
-    await expect(assetService.deleteAsset(context, cover.id, meta)).resolves.toEqual({
+    // 编辑器里点「删除」即可，不再要求先去配置里移除
+    await expect(assetService.deleteAsset(context, cover!.id, meta)).resolves.toEqual({
       deleted: true,
     });
 
+    const after = await pageService.getPageDetail(pageId);
+    expect((after.config as Record<string, unknown>).coverAssetId).toBeNull();
+    await expect(assetService.readAssetContent(cover!.id)).rejects.toBeInstanceOf(AppError);
+  });
+
+  it("从配置里移除的素材在保存后被清理（含物理文件）", async () => {
+    const file = new File([new Uint8Array(PNG_BYTES)], "album.png", { type: "image/png" });
+    const asset = await assetService.uploadAsset(context, file, { kind: "IMAGE", pageId }, meta);
+
+    const current = await pageService.getPageDetail(pageId);
+    const config = current.config as Record<string, unknown>;
+
+    // 先放进相册
+    await pageService.updatePage(
+      context,
+      pageId,
+      { config: { ...config, photos: [{ assetId: asset.id, caption: "hi" }] } },
+      meta,
+    );
+    await expect(assetService.readAssetContent(asset.id)).resolves.toBeTruthy();
+
+    // 移出相册并保存 → 素材被清理
+    const withPhoto = await pageService.getPageDetail(pageId);
+    await pageService.updatePage(
+      context,
+      pageId,
+      { config: { ...(withPhoto.config as Record<string, unknown>), photos: [] } },
+      meta,
+    );
+
+    await expect(assetService.readAssetContent(asset.id)).rejects.toBeInstanceOf(AppError);
     const remaining = await assetService.listAssets({ pageId });
-    expect(remaining).toHaveLength(0);
-    await expect(assetService.readAssetContent(cover.id)).rejects.toBeInstanceOf(AppError);
+    expect(remaining.find((item) => item.id === asset.id)).toBeUndefined();
   });
 
   it("网页配置引用了别的页面的素材会被拒绝", async () => {

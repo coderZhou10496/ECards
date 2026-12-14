@@ -5,9 +5,10 @@
 ## 1. 架构结论
 
 ```
-后台上传  ── multipart ──► /api/admin/assets ──► OSS put（私有 Bucket，随机 Key，禁止覆盖）
+后台上传  ── multipart ──► 嗅探类型 ──► >5MB 压缩 ──► OSS put（私有 Bucket，随机 Key，禁止覆盖）
 客户看页  ── 访问判定 ───► /api/public/love/:slug/assets/:id ──302──► OSS 限时签名 URL
 后台预览  ── 会话校验 ───► /api/admin/assets/:id/content ──302──► OSS 限时签名 URL
+删除素材  ── 摘除页面引用 ──► 软删元数据 ──► OSS delete（同步清掉对象）
 ```
 
 三个关键取舍：
@@ -42,6 +43,26 @@
 
 3. **记录 4 个值**：`OSS_REGION`、`OSS_BUCKET`、`OSS_ACCESS_KEY_ID`、`OSS_ACCESS_KEY_SECRET`。Secret 只显示一次，务必立刻保存。
 4. **跨域不用配**：图片通过 `<img>` 加载，不是 XHR；只有前端直传或 canvas 导出才需要 CORS 规则。当前是服务端上传，不需要。
+
+## 2.5 上传压缩与删除同步
+
+**压缩**（`src/server/storage/image-compress.ts`，sharp 实现）
+
+- 只有超过 5MB 才动手，小图原字节落库，不做无谓重编码。
+- 顺序：限长边 2560 → 逐级降质量 82→40 → 仍超标再缩边（1920/1600/1280/1024/800）。
+- JPEG 保持 JPEG；PNG/WebP 转 WebP（保透明、体积收益最大）。
+- 全程不放大、不裁切；压缩后仍超 5MB 才拒绝，并提示先手动压缩。
+- 压缩后 `sizeBytes`、`mimeType`、`width/height` 都按真实产物写入，审计里额外记 `originalBytes`。
+- 原图上限由 `MAX_IMAGE_SIZE_MB` 控制（默认 30MB），超过直接 413，避免超大文件打满内存。
+
+实测：一张 17.96MB / 4200×3200 的 JPEG，压缩后 1.92MB / 2560×1950，观感无明显损失。
+
+**删除同步**
+
+- 编辑器里点「删除」：不需要先去配置里移除。服务端在同一事务里把该素材从封面、相册、背景音乐中摘掉（`removeAssetFromConfig`），软删元数据，然后删除 OSS 对象。
+- 相册里「移出相册」并保存：`updatePage` 对比新旧配置的引用集合，差集交给 `purgeAssets` 清理，同样删 OSS 对象。
+- 删除顺序是先提交数据库、再删对象：对象删失败只记日志，页面不会引用已删文件；反过来会导致页面挂图。
+- 仍在被引用的素材（例如移出相册但同时设为封面）不会被清理。
 
 ## 3. 项目侧切换步骤
 
@@ -112,3 +133,4 @@ curl -s http://127.0.0.1:3000/api/health   # data.storage 应为 "oss"
 | `src/app/api/admin/assets/[id]/content/route.ts` | 后台素材：会话校验后 302 |
 | `scripts/storage-check.ts` | 凭据与权限自检 |
 | `scripts/storage-migrate.ts` | 本地 → OSS 历史素材迁移 |
+| `src/server/storage/image-compress.ts` | 超过 5MB 的图片压缩（sharp） |
