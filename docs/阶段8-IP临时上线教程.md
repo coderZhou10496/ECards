@@ -1,6 +1,7 @@
-# IP 临时上线教程（ECS + Docker，零基础版）
+# IP 临时上线教程（Alibaba Cloud Linux 3 · 等保三级版 · 零基础）
 
 > 适用场景：域名 `shiyuweb.cn` 备案还在审批，先用 **`http://<ECS公网IP>`** 从外网访问。
+> 你的服务器系统：**Alibaba Cloud Linux 3.2104 LTS 64位 等保2.0三级版**（RHEL 8 系，包管理用 `dnf`）。
 > 上线后：
 >
 > - 商家后台 `http://<ECS公网IP>/admin/login`
@@ -12,14 +13,15 @@
 
 ---
 
-## 开始前先拿到 4 样东西
+## 开始前先拿到 3 样东西
 
 | 东西 | 在哪找 |
 | --- | --- |
 | **ECS 公网 IP** | 阿里云控制台 → 云服务器 ECS → 实例 → 点实例名 → 「IP 地址」里的**公网 IP**（形如 `47.98.xx.xx`） |
 | **怎么登录服务器** | 实例详情页右上角「远程连接」→ **Workbench 远程连接**（网页终端，最省事）。用户名 `root`，密码是买服务器时设的实例密码；忘了可以「重置实例密码」，重置后需重启实例 |
-| **服务器系统** | 实例详情页的「操作系统」。本教程按 **Ubuntu 22.04 / 24.04** 写；如果是 Alibaba Cloud Linux / CentOS，先别照做，把系统名称发我 |
 | **OSS 4 个值** | 在你 Mac 上打开 `/Users/jianzhou/Desktop/Personal/ECards/.env.local`，看 `OSS_REGION`、`OSS_BUCKET`、`OSS_ACCESS_KEY_ID`、`OSS_ACCESS_KEY_SECRET` |
+
+> 等保三级版镜像本身做了安全加固（开启了 firewalld、SELinux、口令策略等），下面每一步已经把这些算进去了，照做即可。
 
 ---
 
@@ -41,23 +43,22 @@
 
 ## 第 2 步：登录服务器
 
-**方式 A（推荐）**：实例详情页 → 「远程连接」→ Workbench 远程连接 → 看到 `root@iZxxxx:~#` 就对了。
+**方式 A（推荐）**：实例详情页 → 「远程连接」→ Workbench 远程连接 → 看到 `[root@iZxxxx ~]#` 就对了。
 **方式 B**：Mac 打开「终端」，输入 `ssh root@你的公网IP`，第一次会问 `yes/no` 输 `yes`，再输密码（输密码时屏幕不显示字符，正常）。
+
+> 如果等保版提示不允许 root 远程登录，用 Workbench 方式进（或把提示截图发我）。
 
 ---
 
 ## 第 3 步：安装 Docker、Nginx、Git
 
-把下面整段**复制粘贴**到服务器终端，回车，等它跑完（约 1–2 分钟）：
+把下面整段**复制粘贴**到服务器终端，回车，等它跑完（约 2–3 分钟）：
 
 ```bash
-apt update
-apt install -y ca-certificates curl gnupg git nginx
-install -m 0755 -d /etc/apt/keyrings
-curl -fsSL https://mirrors.aliyun.com/docker-ce/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg
-echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://mirrors.aliyun.com/docker-ce/linux/ubuntu $(. /etc/os-release && echo $VERSION_CODENAME) stable" > /etc/apt/sources.list.d/docker.list
-apt update
-apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+dnf install -y git nginx dnf-plugins-core
+dnf config-manager --add-repo https://mirrors.aliyun.com/docker-ce/linux/centos/docker-ce.repo
+dnf install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+systemctl enable --now docker
 ```
 
 验证（都能打印出版本号就对了）：
@@ -68,6 +69,12 @@ docker compose version
 nginx -v
 git --version
 ```
+
+> 如果 `dnf install docker-ce` 提示找不到软件包或 404（系统版本号与源不匹配），先执行下面这行再重试安装：
+>
+> ```bash
+> sed -i 's|\$releasever|8|g' /etc/yum.repos.d/docker-ce.repo && dnf makecache
+> ```
 
 设置时区，并检查内存：
 
@@ -80,6 +87,12 @@ free -h
 
 ```bash
 fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile && echo '/swapfile none swap sw 0 0' >> /etc/fstab
+```
+
+再确认一下防火墙是开着的（等保版默认开启），后面第 9 步会放行 80：
+
+```bash
+systemctl status firewalld --no-pager | head -3
 ```
 
 ---
@@ -112,7 +125,7 @@ cd /root
 git clone https://ghp_xxx@github.com/coderZhou10496/ECards.git shiyu
 ```
 
-4. 克隆成功后，把令牌从仓库地址里去掉（令牌离开屏幕后就找不回来了，注意保存或失效重出）：
+4. 克隆成功后，把令牌从仓库地址里去掉：
 
 ```bash
 cd /root/shiyu && git remote set-url origin https://github.com/coderZhou10496/ECards.git
@@ -198,7 +211,7 @@ grep -E "^(APP_URL|LOVE_URL|ADMIN_URL|OSS_BUCKET|OSS_REGION)=" .env.production
 
 最后一行应打印 5 行，其中 4 个 URL 都是 `http://你的公网IP`（**不要加结尾斜杠**，也不要写 `:80`）。
 
-> 想手动改的话：`nano .env.production`，改完 `Ctrl+O` 回车保存、`Ctrl+X` 退出。
+> 想手动改的话：`vi .env.production`（按 `i` 进入编辑，改完按 `Esc`，输入 `:wq` 回车保存退出）。
 
 ---
 
@@ -246,18 +259,73 @@ dc exec web npx prisma db seed
 
 ---
 
-## 第 9 步：配置 Nginx（用 80 端口对外提供访问）
+## 第 9 步：配置 Nginx + 防火墙 + SELinux
+
+Alibaba Cloud Linux 自带的 `/etc/nginx/nginx.conf` 里有一个默认站点会抢 80 端口，所以这里用一份干净的配置覆盖它（先备份原文件）：
 
 ```bash
+cp /etc/nginx/nginx.conf /etc/nginx/nginx.conf.bak
+
+cat > /etc/nginx/nginx.conf <<'EOF'
+user nginx;
+worker_processes auto;
+error_log /var/log/nginx/error.log notice;
+pid /run/nginx.pid;
+
+events {
+    worker_connections 1024;
+}
+
+http {
+    include /etc/nginx/mime.types;
+    default_type application/octet-stream;
+    log_format main '$remote_addr - $remote_user [$time_local] "$request" '
+                    '$status $body_bytes_sent "$http_referer" '
+                    '"$http_user_agent" "$http_x_forwarded_for"';
+    access_log /var/log/nginx/access.log main;
+    sendfile on;
+    keepalive_timeout 65;
+    client_max_body_size 40m;
+    include /etc/nginx/conf.d/*.conf;
+}
+EOF
+
 cp /root/shiyu/deploy/nginx/shiyuweb-ip.conf /etc/nginx/conf.d/shiyuweb.conf
-rm -f /etc/nginx/sites-enabled/default
 nginx -t
 systemctl enable --now nginx
 systemctl reload nginx
+```
+
+**防火墙放行 80**（firewalld 在等保版默认开启）：
+
+```bash
+firewall-cmd --permanent --add-service=http
+firewall-cmd --reload
+firewall-cmd --list-services
+```
+
+**SELinux 放行 Nginx 转发到本机 3000**（不然访问会 502）：
+
+```bash
+getenforce
+```
+
+- 输出 `Enforcing` 或 `Permissive` → 执行：
+
+```bash
+setsebool -P httpd_can_network_connect 1
+systemctl restart nginx
+```
+
+- 输出 `Disabled` → 跳过这条。
+
+最后本机验证一下：
+
+```bash
 curl -I http://127.0.0.1/admin/login
 ```
 
-最后一条应返回 `HTTP/1.1 200 OK`（在 `HTTP/1.1 307` 后的那个 /admin/login 页面也可能是 200，看到 200 即可）。
+应返回 `HTTP/1.1 200 OK`。
 
 ---
 
@@ -276,18 +344,27 @@ curl -I http://127.0.0.1/admin/login
 
 ## 常见问题
 
-**1. 第 7 步构建卡住 / 报 TLS handshake timeout、i/o timeout**
-多半是拉镜像或 npm 包超时，重试一次 `dc up -d --build` 即可（已完成的层有缓存）。还不行就换个镜像站：
+**1. 第 3 步 `dnf install docker-ce` 报 404 / 找不到软件包 / 缺少依赖**
+先执行 `sed -i 's|\$releasever|8|g' /etc/yum.repos.d/docker-ce.repo && dnf makecache`，再重新 `dnf install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin`。若提示缺 `container-selinux`，先 `dnf install -y container-selinux` 再重试安装。
+
+**2. 第 7 步构建卡住 / 报 TLS handshake timeout、i/o timeout**
+多半是拉镜像或 npm 包超时，重试一次 `dc up -d --build` 即可（已完成的层有缓存）。还不行就换镜像站：
 
 ```bash
 export NODE_IMAGE=docker.1ms.run/library/node:22-bookworm-slim
 dc up -d --build
 ```
 
-**2. 构建到 `npm run build` 被 Killed（内存不足）**
+**3. 构建到 `npm run build` 被 Killed（内存不足）**
 执行 `free -h` 看内存；回第 3 步加 2G swap 后重试。
 
-**3. `shiyu-web` 一直重启，日志里有 `P1000: Authentication failed`**
+**4. 访问 `http://<公网IP>` 出现 502 Bad Gateway，且 `curl -I http://127.0.0.1/admin/login` 本机正常**
+是 SELinux 拦了 Nginx 的转发：`setsebool -P httpd_can_network_connect 1 && systemctl restart nginx`，然后重试。
+
+**5. 访问 `http://<公网IP>` 超时 / 打不开**
+按顺序查：安全组 80 是否放行（第 1 步）；服务器上 `firewall-cmd --list-services` 里有没有 `http`（第 9 步）；`systemctl status nginx` 是否 active；`curl -I http://127.0.0.1/admin/login` 本机是否 200。
+
+**6. `shiyu-web` 一直重启，日志里有 `P1000: Authentication failed`**
 `DATABASE_URL` 里的密码和 `POSTGRES_PASSWORD` 不一致，或者你在首次启动后改过 `POSTGRES_PASSWORD`（数据库密码只在第一次创建数据卷时生效，之后改文件不会改库里的密码）。如果还没录入业务数据，清空重来：
 
 ```bash
@@ -297,19 +374,16 @@ dc up -d
 dc exec web npx prisma db seed
 ```
 
-> `down -v` 会清空数据库！已经开始录数据后不要用，改为告诉我报错来帮你改库密码。
+> `down -v` 会清空数据库！已经开始录数据后不要用，遇到报错贴给我帮你改库密码。
 
-**4. 浏览器打不开 `http://<公网IP>`**
-依次查：安全组 80 是否放行（第 1 步）；服务器上 `systemctl status nginx` 是否绿色；`curl -I http://127.0.0.1/admin/login` 本机是否 200。
-
-**5. 登录或保存时报「请求来源校验失败」**
+**7. 登录或保存时报「请求来源校验失败」**
 `.env.production` 的 `ADMIN_URL` 和浏览器地址栏的地址必须完全一致（`http://公网IP`，不带斜杠、不带 `:80`）。改完执行 `dc up -d` 让配置生效。另外 HTTP 阶段不要用 `https://` 去访问 IP。
 
-**6. 上传图片报 413**
-Nginx 上传体积上限没生效：确认 `/etc/nginx/conf.d/shiyuweb.conf` 里是 `client_max_body_size 40m;`，然后 `nginx -s reload`。
+**8. 上传图片报 413**
+Nginx 上传体积上限没生效：确认 `/etc/nginx/nginx.conf` 与 `/etc/nginx/conf.d/shiyuweb.conf` 里都有 `client_max_body_size 40m;`，然后 `nginx -s reload`。
 
-**7. GitHub 克隆超时**
-重新执行一次 clone（先 `rm -rf /root/shiyu`），或改用第 4 步方式 B。
+**9. GitHub 克隆超时 / 要求输入密码**
+仓库是私有的：按第 4 步改公开，或用令牌方式。若克隆超时，重试前先 `rm -rf /root/shiyu`。
 
 ---
 
@@ -332,7 +406,7 @@ git pull && dc up -d --build
 # 停止（不删数据；千万不要加 -v）
 dc down
 
-# 数据库备份（在服务器上执行，存到 /root/backup）
+# 数据库备份（存到 /root/backup）
 mkdir -p /root/backup
 dc exec -T postgres pg_dump -U ecards ecards | gzip > /root/backup/db-$(date +%F).sql.gz
 ```
@@ -345,7 +419,7 @@ dc exec -T postgres pg_dump -U ecards ecards | gzip > /root/backup/db-$(date +%F
 
 1. 阿里云云解析加两条 A 记录：`www` → 公网 IP，`@` → 公网 IP
 2. 改 `.env.production`：`APP_URL` / `SITE_URL` / `LOVE_URL` / `ADMIN_URL` 全部改成 `https://www.shiyuweb.cn`
-3. 把 Nginx 配置换成 `deploy/nginx/shiyuweb-single.conf`，安装 certbot 签证书
+3. Nginx 配置换成 `deploy/nginx/shiyuweb-single.conf`（保留 `/etc/nginx/nginx.conf` 上面那份即可，它已 include conf.d），`firewall-cmd --permanent --add-service=https && firewall-cmd --reload`，安装 certbot 签证书
 4. `dc up -d` 重启
 
 完整步骤见《阶段7-上线部署.md》第 6–9 节。
