@@ -2,14 +2,20 @@
 # 采用「完整 Node 运行时」而非 standalone 精简副本：镜像大一些，但 prisma CLI / seed / tsx 都在，
 # 迁移与初始化可以直接在容器内跑，运维步骤最少。
 # 构建：docker compose -f docker-compose.prod.yml build
+#
+# 两个构建参数用于国内服务器（Docker Hub / npmjs 直连慢或不通）：
+#   NODE_IMAGE    基础镜像，可换成镜像站，例如 docker.m.daocloud.io/library/node:22-bookworm-slim
+#   NPM_REGISTRY  npm 源，默认 npmmirror
+ARG NODE_IMAGE=node:22-bookworm-slim
+ARG NPM_REGISTRY=https://registry.npmmirror.com
 
-FROM node:22-bookworm-slim AS build
+FROM ${NODE_IMAGE} AS build
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 
 # 先只拷依赖清单，利用层缓存
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm config set registry "${NPM_REGISTRY}" && npm ci
 
 # 拷源码后构建（build 脚本已包含 prisma generate）
 COPY . .
@@ -23,7 +29,7 @@ RUN DATABASE_URL="postgresql://build:build@localhost:5432/build?schema=public" \
     APP_URL="http://localhost:3000" \
     npm run build
 
-FROM node:22-bookworm-slim AS runtime
+FROM ${NODE_IMAGE} AS runtime
 WORKDIR /app
 
 ENV NODE_ENV=production \

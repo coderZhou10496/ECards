@@ -6,6 +6,10 @@
 # 安全边界：
 # - 数据库不映射任何宿主机端口，只在 compose 内网可达
 # - 应用只监听 127.0.0.1:3000，公网访问统一走宿主机 Nginx（见 deploy/nginx）
+#
+# 域名还没备案、先用 IP 访问时：
+#   1) .env.production 里 APP_URL / SITE_URL / LOVE_URL / ADMIN_URL 都填 http://<ECS公网IP>
+#   2) Nginx 用 deploy/nginx/shiyuweb-ip.conf（不绑域名、不签证书）
 name: shiyu
 
 services:
@@ -36,6 +40,11 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      # 国内服务器直连 Docker Hub / npmjs 常超时：默认走国内镜像站，
+      # 需要换源时在 shell 里 export NODE_IMAGE=... NPM_REGISTRY=... 再执行
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:-docker.m.daocloud.io/library/node:22-bookworm-slim}
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
     container_name: shiyu-web
     restart: unless-stopped
     depends_on:
