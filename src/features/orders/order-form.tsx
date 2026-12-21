@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { randomUuid } from "@/lib/uuid";
 import { useRouter } from "next/navigation";
 import { ApiError, apiRequest, fieldErrors } from "@/lib/api-client";
 import { parseYuanToCents } from "@/lib/money";
@@ -23,7 +24,7 @@ export function OrderForm({
   defaultCustomerId?: string;
 }) {
   const router = useRouter();
-  const idempotencyKey = useRef<string>(crypto.randomUUID());
+  const idempotencyKey = useRef<string>(randomUuid());
 
   const [customerId, setCustomerId] = useState(defaultCustomerId ?? customers[0]?.id ?? "");
   const [title, setTitle] = useState("");

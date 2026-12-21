@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Music, Plus, Star, Trash2, Upload } from "lucide-react";
 import { ApiError, apiRequest, fieldErrors } from "@/lib/api-client";
+import { randomUuid } from "@/lib/uuid";
 import type { LoveConfig, TimelineItem } from "@/lib/validators/page-config.schema";
 import {
   inputClass,
@@ -122,7 +123,7 @@ export function PageConfigForm({ page }: { page: PageDetail }) {
 
   function addTimelineItem() {
     const item: TimelineItem = {
-      id: crypto.randomUUID().replace(/-/g, "").slice(0, 24),
+      id: randomUuid().replace(/-/g, "").slice(0, 24),
       date: config.startDate,
       title: "",
       description: "",
