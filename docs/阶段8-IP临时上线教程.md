@@ -261,42 +261,25 @@ dc exec web npx prisma db seed
 
 ## 第 9 步：配置 Nginx + 防火墙 + SELinux
 
-Alibaba Cloud Linux 自带的 `/etc/nginx/nginx.conf` 里有一个默认站点会抢 80 端口，所以这里用一份干净的配置覆盖它（先备份原文件）：
+9.1 先确认应用本身在服务器本机是通的：
+
+```bash
+curl -I http://127.0.0.1:3000/admin/login
+```
+应返回 `HTTP/1.1 200 OK`。
+
+9.2 用仓库里的精简主配置覆盖系统自带的 `/etc/nginx/nginx.conf`（自带配置里有默认站点会抢占 80 端口），先备份：
 
 ```bash
 cp /etc/nginx/nginx.conf /etc/nginx/nginx.conf.bak
-
-cat > /etc/nginx/nginx.conf <<'EOF'
-user nginx;
-worker_processes auto;
-error_log /var/log/nginx/error.log notice;
-pid /run/nginx.pid;
-
-events {
-    worker_connections 1024;
-}
-
-http {
-    include /etc/nginx/mime.types;
-    default_type application/octet-stream;
-    log_format main '$remote_addr - $remote_user [$time_local] "$request" '
-                    '$status $body_bytes_sent "$http_referer" '
-                    '"$http_user_agent" "$http_x_forwarded_for"';
-    access_log /var/log/nginx/access.log main;
-    sendfile on;
-    keepalive_timeout 65;
-    client_max_body_size 40m;
-    include /etc/nginx/conf.d/*.conf;
-}
-EOF
-
+cp /root/shiyu/deploy/nginx/nginx-alinux.conf /etc/nginx/nginx.conf
 cp /root/shiyu/deploy/nginx/shiyuweb-ip.conf /etc/nginx/conf.d/shiyuweb.conf
 nginx -t
 systemctl enable --now nginx
 systemctl reload nginx
 ```
 
-**防火墙放行 80**（firewalld 在等保版默认开启）：
+9.3 防火墙放行 80（firewalld 在等保版默认开启）：
 
 ```bash
 firewall-cmd --permanent --add-service=http
@@ -304,12 +287,11 @@ firewall-cmd --reload
 firewall-cmd --list-services
 ```
 
-**SELinux 放行 Nginx 转发到本机 3000**（不然访问会 502）：
+9.4 SELinux 放行 Nginx 转发到本机 3000（不然访问会 502）：
 
 ```bash
 getenforce
 ```
-
 - 输出 `Enforcing` 或 `Permissive` → 执行：
 
 ```bash
@@ -317,15 +299,14 @@ setsebool -P httpd_can_network_connect 1
 systemctl restart nginx
 ```
 
-- 输出 `Disabled` → 跳过这条。
+- 输出 `Disabled` → 跳过。
 
-最后本机验证一下：
+9.5 验证：
 
 ```bash
 curl -I http://127.0.0.1/admin/login
 ```
-
-应返回 `HTTP/1.1 200 OK`。
+通过 Nginx 访问也应返回 `HTTP/1.1 200 OK`。
 
 ---
 
