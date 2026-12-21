@@ -14,7 +14,8 @@ name: shiyu
 
 services:
   postgres:
-    image: postgres:17-alpine
+    # 国内服务器直连 Docker Hub 常超时：默认走国内镜像站，可 export POSTGRES_IMAGE=... 覆盖
+    image: ${POSTGRES_IMAGE:-docker.m.daocloud.io/library/postgres:17-alpine}
     container_name: shiyu-postgres
     restart: unless-stopped
     env_file:
