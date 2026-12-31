@@ -26,6 +26,7 @@ export type AssetDelivery =
 const assetSelect = {
   id: true,
   kind: true,
+  objectKey: true,
   mimeType: true,
   sizeBytes: true,
   width: true,
@@ -42,12 +43,31 @@ export type UploadAssetInput = {
   altText?: string;
 };
 
-function buildObjectKey(extension: string): string {
+function safeSegment(value: string): string {
+  // 只保留 a-z0-9_-，统一小写；与本地存储驱动的 Key 规则保持一致
+  return value.replace(/[^a-zA-Z0-9_-]/g, "").toLowerCase();
+}
+
+/**
+ * 对象 Key 携带网页定位信息，方便在 OSS 控制台按「网页 / 订单」浏览：
+ *   pages/<订单号小写>/<网页ID>/<UTC 时间戳>-<随机串>.<扩展名>
+ *   customers/<客户ID>/<UTC 时间戳>-<随机串>.<扩展名>（未指定网页时）
+ * 仍不包含客户姓名、手机号等个人信息；随机后缀保证不可枚举、不可覆盖。
+ */
+function buildObjectKey(params: {
+  extension: string;
+  page: { id: string; orderNo: string } | null;
+  customerId: string | null;
+}): string {
   const now = new Date();
-  const year = now.getUTCFullYear();
-  const month = String(now.getUTCMonth() + 1).padStart(2, "0");
-  // 随机对象 Key，不含客户姓名/手机号等个人信息
-  return `objects/${year}/${month}/${randomBytes(16).toString("hex")}.${extension}`;
+  const stamp = now.toISOString().replace(/[-:T]/g, "").slice(0, 14);
+  const random = randomBytes(8).toString("hex");
+  const filename = `${stamp}-${random}.${params.extension}`;
+
+  if (params.page) {
+    return `pages/${safeSegment(params.page.orderNo)}/${safeSegment(params.page.id)}/${filename}`;
+  }
+  return `customers/${safeSegment(params.customerId ?? "unknown")}/${filename}`;
 }
 
 /**
@@ -111,24 +131,49 @@ export async function uploadAsset(
 
   let pageId: string | null = null;
   let customerId = input.customerId ?? null;
+  let pageContext: { id: string; slug: string; orderNo: string } | null = null;
 
   if (input.pageId) {
     const page = await prisma.customPage.findFirst({
       where: { id: input.pageId, deletedAt: null },
-      select: { id: true, customerId: true },
+      select: { id: true, customerId: true, slug: true, order: { select: { orderNo: true } } },
     });
     if (!page) throw Errors.validation([{ path: "pageId", message: "网页不存在或已删除" }]);
     pageId = page.id;
     customerId = page.customerId;
+    pageContext = { id: page.id, slug: page.slug, orderNo: page.order.orderNo };
   }
 
   if (!pageId && !customerId) {
     throw Errors.validation([{ path: "pageId", message: "必须指定所属网页或客户" }]);
   }
 
-  const key = buildObjectKey(stored.extension);
+  const key = buildObjectKey({
+    extension: stored.extension,
+    page: pageContext ? { id: pageContext.id, orderNo: pageContext.orderNo } : null,
+    customerId,
+  });
   const driver = await storage();
-  await driver.put({ key, body: buffer, contentType: stored.mimeType });
+  await driver.put({
+    key,
+    body: buffer,
+    contentType: stored.mimeType,
+    metadata: pageContext
+      ? {
+          "page-id": pageContext.id,
+          "order-no": pageContext.orderNo,
+          "page-slug": pageContext.slug,
+        }
+      : { "customer-id": customerId ?? "" },
+    tags: pageContext
+      ? {
+          pageId: pageContext.id,
+          orderNo: pageContext.orderNo,
+          slug: pageContext.slug,
+          kind: input.kind,
+        }
+      : { customerId: customerId ?? "", kind: input.kind },
+  });
 
   try {
     const asset = await prisma.$transaction(async (tx) => {
@@ -176,6 +221,89 @@ export async function uploadAsset(
     return mapAsset(asset);
   } catch (error) {
     // 数据库写入失败时清理已落盘的文件，避免产生孤儿对象
+    await driver.remove(key).catch(() => undefined);
+    throw error;
+  }
+}
+
+/**
+ * 客户资料收集页上传照片（公开 token 场景由 material-collection.service 校验后调用）。
+ * 与后台素材使用同一套安全规则：文件头嗅探、大小限制、超过 5MB 自动压缩、
+ * 随机对象 Key；额外把 orderId 写入 Asset 与 OSS metadata/tags，方便按订单定位照片。
+ */
+export async function uploadOrderMaterialImage(
+  order: { id: string; orderNo: string; customerId: string },
+  file: File,
+): Promise<AssetDto> {
+  if (!file || typeof file.arrayBuffer !== "function") {
+    throw Errors.validation([{ path: "file", message: "请选择要上传的照片" }]);
+  }
+
+  const env = serverEnv();
+  const maxBytes = env.MAX_IMAGE_SIZE_MB * 1024 * 1024;
+  if (file.size > maxBytes) {
+    throw Errors.payloadTooLarge(
+      `照片超出上传上限（${env.MAX_IMAGE_SIZE_MB}MB），请压缩或更换后再传`,
+    );
+  }
+
+  let buffer: Buffer = Buffer.from(await file.arrayBuffer());
+  const detected = sniffFileType(buffer);
+  if (!detected || detected.kind !== "IMAGE") {
+    throw Errors.unsupportedMediaType("仅支持 JPG / PNG / WebP 格式的照片");
+  }
+
+  const result = await compressImage(buffer, detected.mimeType);
+  if (result.buffer.byteLength > IMAGE_COMPRESS_TARGET_BYTES) {
+    throw Errors.payloadTooLarge("照片压缩后仍超过 5MB，请先手动压缩再上传");
+  }
+  buffer = result.buffer;
+
+  const now = new Date();
+  const stamp = now.toISOString().replace(/[-:T]/g, "").slice(0, 14);
+  const random = randomBytes(8).toString("hex");
+  const key = `orders/${safeSegment(order.orderNo)}/materials/${stamp}-${random}.${result.extension}`;
+
+  const driver = await storage();
+  await driver.put({
+    key,
+    body: buffer,
+    contentType: result.mimeType,
+    metadata: {
+      "order-id": order.id,
+      "order-no": order.orderNo,
+      "customer-id": order.customerId,
+    },
+    tags: {
+      orderId: order.id,
+      orderNo: order.orderNo,
+      customerId: order.customerId,
+      kind: "IMAGE",
+      source: "material",
+    },
+  });
+
+  try {
+    const asset = await prisma.asset.create({
+      data: {
+        pageId: null,
+        orderId: order.id,
+        customerId: order.customerId,
+        kind: "IMAGE",
+        bucket: storageBucket(),
+        objectKey: key,
+        mimeType: result.mimeType,
+        sizeBytes: buffer.byteLength,
+        ...(result.width > 0 && result.height > 0
+          ? { width: result.width, height: result.height }
+          : {}),
+        checksum: createHash("sha256").update(buffer).digest("hex"),
+        uploadedById: null,
+      },
+      select: assetSelect,
+    });
+    return mapAsset(asset);
+  } catch (error) {
     await driver.remove(key).catch(() => undefined);
     throw error;
   }
@@ -259,7 +387,7 @@ export async function deleteAsset(
 }
 
 /** 删除存储对象；旧本地对象（bucket=local）也一并从磁盘清掉 */
-async function removeStoredObject(objectKey: string, bucket: string): Promise<void> {
+export async function removeStoredObject(objectKey: string, bucket: string): Promise<void> {
   try {
     await (await storage()).remove(objectKey);
   } catch (error) {
@@ -284,21 +412,23 @@ export async function purgeAssets(
 
   const assets = await prisma.asset.findMany({
     where: { id: { in: ids }, deletedAt: null },
-    select: { id: true, objectKey: true, bucket: true },
+    select: { id: true, objectKey: true, bucket: true, orderId: true },
   });
-  if (assets.length === 0) return 0;
+  // 客户通过资料收集上传到订单的照片同时服务于订单资料与网页，不在网页改配置时物理删除
+  const pageOwned = assets.filter((asset) => asset.orderId === null);
+  if (pageOwned.length === 0) return 0;
 
   await prisma.asset.updateMany({
-    where: { id: { in: assets.map((asset) => asset.id) } },
+    where: { id: { in: pageOwned.map((asset) => asset.id) } },
     data: { deletedAt: new Date() },
   });
 
-  for (const asset of assets) {
+  for (const asset of pageOwned) {
     await removeStoredObject(asset.objectKey, asset.bucket);
   }
 
-  logger.info("已清理脱离页面配置的素材", { count: assets.length, reason });
-  return assets.length;
+  logger.info("已清理脱离页面配置的素材", { count: pageOwned.length, reason });
+  return pageOwned.length;
 }
 
 type AssetForDelivery = { objectKey: string; mimeType: string; bucket: string };

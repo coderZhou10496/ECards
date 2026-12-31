@@ -5,6 +5,8 @@ import { adminUrl } from "@/server/utils/urls";
 import { getPageDetail } from "@/server/services/page.service";
 import { loadOrNotFound } from "@/server/utils/page-errors";
 import { PageConfigForm } from "@/features/pages/page-config-form";
+import { TemplatePageConfigForm } from "@/features/pages/template-page-config-form";
+import { isGeneratedTemplateCode } from "@/lib/validators/page-config.schema";
 import { PageShare } from "@/features/pages/page-share";
 import { PageStatusActions } from "@/features/pages/page-status-actions";
 import { PageScheduleForm } from "@/features/pages/page-schedule-form";
@@ -107,7 +109,11 @@ export default async function PageDetailPage({ params }: { params: Promise<{ id:
 
       <PageShare pageId={page.id} slug={page.slug} status={page.status} />
 
-      <PageConfigForm page={page} />
+      {isGeneratedTemplateCode(page.template.code) ? (
+        <TemplatePageConfigForm page={page} />
+      ) : (
+        <PageConfigForm page={page} />
+      )}
     </div>
   );
 }

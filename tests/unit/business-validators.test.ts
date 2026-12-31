@@ -49,19 +49,70 @@ describe("客户入参校验", () => {
 
 describe("订单入参校验", () => {
   it("金额必须是整数分且不超过上限", () => {
-    expect(orderCreateSchema.safeParse({ customerId: "c1", amountCents: 29900 }).success).toBe(
-      true,
-    );
-    expect(orderCreateSchema.safeParse({ customerId: "c1", amountCents: 299.5 }).success).toBe(
-      false,
-    );
-    expect(orderCreateSchema.safeParse({ customerId: "c1", amountCents: 10_000_001 }).success).toBe(
-      false,
-    );
-    expect(orderCreateSchema.safeParse({ customerId: "c1", amountCents: -1 }).success).toBe(false);
+    expect(
+      orderCreateSchema.safeParse({ customerId: "c1", templateCode: "love-v1", amountCents: 29900 })
+        .success,
+    ).toBe(true);
+    expect(
+      orderCreateSchema.safeParse({ customerId: "c1", templateCode: "love-v1", amountCents: 299.5 })
+        .success,
+    ).toBe(false);
+    expect(
+      orderCreateSchema.safeParse({
+        customerId: "c1",
+        templateCode: "love-v1",
+        amountCents: 10_000_001,
+      }).success,
+    ).toBe(false);
+    expect(
+      orderCreateSchema.safeParse({ customerId: "c1", templateCode: "love-v1", amountCents: -1 })
+        .success,
+    ).toBe(false);
   });
 
-  it("必须有客户 ID", () => {
-    expect(orderCreateSchema.safeParse({ customerId: "", amountCents: 100 }).success).toBe(false);
+  it("必须有客户 ID 与网页模板", () => {
+    expect(
+      orderCreateSchema.safeParse({ customerId: "", templateCode: "love-v1", amountCents: 100 })
+        .success,
+    ).toBe(false);
+    expect(
+      orderCreateSchema.safeParse({ customerId: "c1", templateCode: "", amountCents: 100 }).success,
+    ).toBe(false);
+    expect(orderCreateSchema.safeParse({ customerId: "c1", amountCents: 100 }).success).toBe(false);
+    expect(
+      orderCreateSchema.safeParse({
+        customerId: "c1",
+        templateCode: "confession-v1",
+        amountCents: 100,
+      }).success,
+    ).toBe(true);
+  });
+
+  it("纪念日目标：周年/自定义天数需成对且范围合法；不传时由服务默认一周年", () => {
+    const base = { customerId: "c1", templateCode: "love-v5", amountCents: 100 };
+    expect(orderCreateSchema.safeParse(base).success).toBe(true);
+    expect(
+      orderCreateSchema.safeParse({ ...base, anniversaryUnit: "YEARS", anniversaryValue: 2 }).success,
+    ).toBe(true);
+    expect(
+      orderCreateSchema.safeParse({ ...base, anniversaryUnit: "DAYS", anniversaryValue: 520 })
+        .success,
+    ).toBe(true);
+    // 缺一不可
+    expect(orderCreateSchema.safeParse({ ...base, anniversaryUnit: "YEARS" }).success).toBe(false);
+    expect(orderCreateSchema.safeParse({ ...base, anniversaryValue: 2 }).success).toBe(false);
+    // 范围与整数
+    expect(
+      orderCreateSchema.safeParse({ ...base, anniversaryUnit: "YEARS", anniversaryValue: 0 })
+        .success,
+    ).toBe(false);
+    expect(
+      orderCreateSchema.safeParse({ ...base, anniversaryUnit: "YEARS", anniversaryValue: 101 })
+        .success,
+    ).toBe(false);
+    expect(
+      orderCreateSchema.safeParse({ ...base, anniversaryUnit: "DAYS", anniversaryValue: 1.5 })
+        .success,
+    ).toBe(false);
   });
 });

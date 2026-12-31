@@ -43,9 +43,18 @@ export class OssStorageDriver implements StorageDriver {
 
   async put(object: StorageObject): Promise<void> {
     try {
+      // 绑定网页信息：x-oss-meta-* 自定义元数据 + x-oss-tagging 对象标签，便于在 OSS 控制台反查所属网页
+      const headers: Record<string, string> = { "x-oss-forbid-overwrite": "true" };
+      for (const [name, value] of Object.entries(object.metadata ?? {})) {
+        if (value) headers[`x-oss-meta-${name.toLowerCase()}`] = value;
+      }
+      if (object.tags && Object.keys(object.tags).length > 0) {
+        headers["x-oss-tagging"] = new URLSearchParams(object.tags).toString();
+      }
+
       await this.client.put(object.key, object.body, {
         mime: object.contentType,
-        headers: { "x-oss-forbid-overwrite": "true" },
+        headers,
       });
     } catch (error) {
       const code = (error as { code?: string }).code;

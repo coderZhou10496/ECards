@@ -42,18 +42,39 @@ describe("页面配置校验", () => {
     );
   });
 
-  it("照片数量超过上限被拒绝", () => {
-    const photos = Array.from({ length: 21 }, (_item, index) => ({
+  it("照片数量最多 24 张，超过上限被拒绝", () => {
+    const photos24 = Array.from({ length: 24 }, (_item, index) => ({
       assetId: `a${index}`,
       caption: "",
     }));
-    expect(validatePageConfig("love-v1", { ...validConfig, photos }).success).toBe(false);
+    const photos25 = [...photos24, { assetId: "a24", caption: "" }];
+    expect(validatePageConfig("love-v1", { ...validConfig, photos: photos24 }).success).toBe(true);
+    expect(validatePageConfig("love-v1", { ...validConfig, photos: photos25 }).success).toBe(false);
+  });
+
+  it("恋爱档案与心愿清单可选，旧配置不传也能通过校验", () => {
+    const parsed = validatePageConfig("love-v1", validConfig);
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.facts).toEqual([]);
+      expect(parsed.data.wishes).toEqual([]);
+    }
+    const withChapters = validatePageConfig("love-v2", {
+      ...validConfig,
+      facts: [{ id: "f1", label: "第一次见面", value: "朋友的生日会" }],
+      wishes: [{ id: "w1", text: "一起看日出", done: true }],
+    });
+    expect(withChapters.success).toBe(true);
   });
 
   it("未登记的模板直接拒绝，避免未校验 JSON 入库", () => {
     expect(validatePageConfig("birthday-v1", validConfig).success).toBe(false);
     expect(isSupportedTemplate("love-v1")).toBe(true);
+    expect(isSupportedTemplate("love-v2")).toBe(true);
+    expect(isSupportedTemplate("love-v3")).toBe(true);
     expect(isSupportedTemplate("birthday-v1")).toBe(false);
+    expect(validatePageConfig("love-v2", validConfig).success).toBe(true);
+    expect(validatePageConfig("love-v3", validConfig).success).toBe(true);
   });
 
   it("提取配置引用的素材 ID，供删除前的引用检查", () => {

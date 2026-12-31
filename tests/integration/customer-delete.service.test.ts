@@ -54,7 +54,7 @@ beforeAll(async () => {
 
   const created = await orderService.createOrder(
     owner,
-    { customerId: busyCustomerId, amountCents: 19900, packageDays: 30, title: "删除保护测试" },
+    { customerId: busyCustomerId, templateCode: "love-v1", amountCents: 19900, title: "删除保护测试" },
     meta,
     `delete-${runId}`,
   );

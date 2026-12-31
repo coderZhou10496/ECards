@@ -2,7 +2,7 @@ import { resourceIdSchema } from "@/lib/validators/common.schema";
 import { orderUpdateSchema } from "@/lib/validators/order.schema";
 import { assertCsrf } from "@/server/auth/csrf";
 import { requirePermission } from "@/server/auth/guard";
-import { getOrderDetail, updateOrder } from "@/server/services/order.service";
+import { deleteOrder, getOrderDetail, updateOrder } from "@/server/services/order.service";
 import { ok, withApi } from "@/server/utils/api-response";
 import { Errors } from "@/server/utils/errors";
 import { requestMeta } from "@/server/utils/request";
@@ -33,4 +33,13 @@ export const PATCH = withApi<Context>(async (request, context) => {
   const order = await updateOrder(auth, id, input, requestMeta(request));
 
   return ok({ order }, "订单已更新");
+});
+
+/** DELETE /api/admin/orders/:id —— 永久删除已取消的订单及其网页、全部关联图片（含 OSS） */
+export const DELETE = withApi<Context>(async (request, context) => {
+  const auth = await requirePermission("order:write");
+  await assertCsrf(request);
+
+  const result = await deleteOrder(auth, await readId(context), requestMeta(request));
+  return ok(result, "订单已删除");
 });

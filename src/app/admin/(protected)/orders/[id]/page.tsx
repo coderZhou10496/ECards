@@ -4,12 +4,14 @@ import { requirePageAdmin } from "@/server/auth/guard";
 import { getOrderDetail } from "@/server/services/order.service";
 import { loadOrNotFound } from "@/server/utils/page-errors";
 import { OrderEditForm } from "@/features/orders/order-edit-form";
+import { OrderMaterialPanel } from "@/features/orders/order-material-panel";
 import { OrderStatusPanel } from "@/features/orders/order-status-panel";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { MaterialHint } from "@/components/ui/material-badge";
 import { AUDIT_ACTION_LABELS, ORDER_STATUS_LABELS } from "@/lib/constants";
 import { formatCents } from "@/lib/money";
 import { formatDateTime } from "@/lib/format";
+import { anniversaryTargetLabel } from "@/lib/anniversary-target";
 import { cardClass, primaryButtonClass, secondaryButtonClass } from "@/components/ui/styles";
 import type { OrderStatusKey } from "@/types/api";
 
@@ -34,20 +36,22 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
 
         <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
           <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-ink font-mono text-lg">{order.orderNo}</h1>
-              <StatusBadge kind="order" status={order.status} />
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="text-ink font-mono text-lg sm:text-xl">{order.orderNo}</h1>
+              <StatusBadge kind="order" status={order.status} size="lg" />
             </div>
             <p className="text-muted mt-1 text-xs">
-              {order.title || "未填写标题"} · 创建于 {formatDateTime(order.createdAt)}
+              {order.title || "未填写标题"} · 模板{" "}
+              {order.template ? order.template.name : "未选择"}
+              {order.template?.formKey === "LOVE" && order.anniversaryTarget
+                ? ` · ${anniversaryTargetLabel(order.anniversaryTarget)}`
+                : ""}{" "}
+              · 创建于 {formatDateTime(order.createdAt)}
             </p>
           </div>
 
           <div className="text-right">
             <p className="text-ink font-serif text-xl">{formatCents(order.amountCents)}</p>
-            <p className="text-muted mt-0.5 text-[11px]">
-              {order.packageDays ? `${order.packageDays} 天套餐` : "套餐天数待定"}
-            </p>
           </div>
         </div>
       </header>
@@ -86,6 +90,28 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
           </section>
 
           <section className={`${cardClass} p-5`}>
+            <h2 className="text-ink text-sm font-medium">订单信息</h2>
+            <p className="text-muted mt-1 text-[11px]">
+              模板、金额、标题与备注可修改，变更会写入操作日志；客户已提交资料后不能跨主题更换模板
+            </p>
+            <div className="mt-4">
+              <OrderEditForm
+                order={{
+                  id: order.id,
+                  status: order.status,
+                  title: order.title,
+                  amountCents: order.amountCents,
+                  note: order.note,
+                  templateCode: order.template?.code ?? null,
+                  anniversaryTarget: order.anniversaryTarget,
+                }}
+                materialSubmitted={Boolean(order.materialCollection?.submittedAt)}
+                materialFormKey={order.materialCollection?.formKey ?? null}
+              />
+            </div>
+          </section>
+
+          <section className={`${cardClass} p-5`}>
             <h2 className="text-ink text-sm font-medium">专属网页</h2>
             {order.page ? (
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#fdfbf9] px-4 py-3">
@@ -102,10 +128,18 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
                   编辑网页配置
                 </Link>
               </div>
+            ) : order.template && !order.template.supportsPageCreation ? (
+              <div className="mt-3 rounded-xl bg-[#fdf6e8] px-4 py-3 text-[11px] leading-6 text-[#7a5b1f]">
+                该订单选择的是「{order.template.name}」模板，目前后台网页配置编辑器暂未接入该模板。
+                你可以先按{order.template.formKey === "PROPOSAL" ? "恋爱表白" : "恋爱纪念日"}
+                资料表收集客户资料，待该模板接入后再创建网页；如需现在创建网页，请在订单信息中改选支持后台配置的模板。
+              </div>
             ) : (
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#fdfbf9] px-4 py-3">
                 <p className="text-muted text-xs">
-                  该订单还没有网页。一个订单只能生成一个网页，创建后可反复编辑配置。
+                  {order.template
+                    ? `该订单还没有网页，将默认使用「${order.template.name}」模板。一个订单只能生成一个网页，创建后可反复编辑配置。`
+                    : "该订单还没有网页，请先在订单信息中选择网页模板，再创建网页。"}
                 </p>
                 <Link href={`/admin/pages/new?orderId=${order.id}`} className={primaryButtonClass}>
                   创建网页
@@ -114,24 +148,11 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
             )}
           </section>
 
-          <section className={`${cardClass} p-5`}>
-            <h2 className="text-ink text-sm font-medium">订单信息</h2>
-            <p className="text-muted mt-1 text-[11px]">
-              金额、标题与备注可修改，变更会写入操作日志
-            </p>
-            <div className="mt-4">
-              <OrderEditForm
-                order={{
-                  id: order.id,
-                  status: order.status,
-                  title: order.title,
-                  amountCents: order.amountCents,
-                  packageDays: order.packageDays,
-                  note: order.note,
-                }}
-              />
-            </div>
-          </section>
+          <OrderMaterialPanel
+            orderId={order.id}
+            collection={order.materialCollection}
+            orderTemplate={order.template}
+          />
         </div>
 
         <div className="space-y-5">

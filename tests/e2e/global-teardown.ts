@@ -17,6 +17,7 @@ export default async function globalTeardown() {
     orderIds: string[];
     pageIds: string[];
     objectKeys: string[];
+    createdTemplateCode?: string | null;
   };
 
   const fixtures = JSON.parse(readFileSync(FIXTURE_FILE, "utf8")) as Fixtures;
@@ -32,6 +33,17 @@ export default async function globalTeardown() {
   await prisma.order.deleteMany({ where: { id: { in: fixtures.orderIds } } });
   await prisma.customer.deleteMany({ where: { id: fixtures.customerId } });
   if (admin) await prisma.admin.delete({ where: { id: admin.id } });
+
+  if (fixtures.createdTemplateCode) {
+    const template = await prisma.template.findUnique({
+      where: { code: fixtures.createdTemplateCode },
+      select: { id: true, _count: { select: { pages: true } } },
+    });
+    if (template && template._count.pages === 0) {
+      await prisma.templateVersion.deleteMany({ where: { templateId: template.id } });
+      await prisma.template.delete({ where: { id: template.id } });
+    }
+  }
 
   const storageDir = path.resolve(process.cwd(), process.env.LOCAL_STORAGE_DIR ?? "./.storage");
   for (const key of fixtures.objectKeys) {

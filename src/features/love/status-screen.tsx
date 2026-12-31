@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { CalendarClock, Clock3, Link2Off } from "lucide-react";
+import { CalendarClock, Clock3, Link2Off, Lock } from "lucide-react";
 
 export type StatusScreenProps = {
-  kind: "unavailable" | "expired" | "pending";
+  kind: "unavailable" | "expired" | "pending" | "closed";
   title: string;
   description: string;
   hint?: string;
@@ -10,7 +10,14 @@ export type StatusScreenProps = {
 
 /** /unavailable 与 /expired 的共用版式：客户侧统一口径，不透露具体原因 */
 export function StatusScreen({ kind, title, description, hint }: StatusScreenProps) {
-  const Icon = kind === "expired" ? Clock3 : kind === "pending" ? CalendarClock : Link2Off;
+  const Icon =
+    kind === "expired"
+      ? Clock3
+      : kind === "pending"
+        ? CalendarClock
+        : kind === "closed"
+          ? Lock
+          : Link2Off;
 
   return (
     <main className="relative flex min-h-dvh w-full flex-col items-center justify-center overflow-hidden px-6 py-16">

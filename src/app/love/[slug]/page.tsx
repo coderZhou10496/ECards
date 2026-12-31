@@ -2,11 +2,21 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getAuthContext } from "@/server/auth/guard";
 import { loadLovePage } from "@/server/services/public-page.service";
-import { daysTogether } from "@/lib/love-days";
+import { daysTogether, todayInTimeZone } from "@/lib/love-days";
 import { formatDateOnly } from "@/server/utils/datetime";
 import { LoveExperience } from "@/features/love/love-experience";
+import { LoveMagazineTemplate } from "@/features/love/love-magazine-template";
+import { LoveFilmTemplate } from "@/features/love/love-film-template";
 import { PreviewBanner } from "@/features/love/preview-banner";
 import type { LovePhoto } from "@/features/love/photo-gallery";
+import { AnniversaryExperience } from "@/features/anniversary/anniversary-experience";
+import type { AnniversaryConfig } from "@/features/anniversary/anniversary-config";
+import { CinematicAnniversaryExperience } from "@/features/cinematic-anniversary/cinematic-experience";
+import type { CinematicAnniversaryConfig } from "@/features/cinematic-anniversary/cinematic-config";
+import { ConfessionExperience } from "@/features/confession/confession-experience";
+import type { ConfessionPageConfig } from "@/features/confession/confession-config";
+import { LetterConfessionExperience } from "@/features/letter-confession/letter-experience";
+import type { LetterConfessionConfig } from "@/features/letter-confession/letter-config";
 
 /**
  * 恋爱纪念日展示页（/love/[slug]）。
@@ -43,25 +53,79 @@ export default async function LovePage({ params, searchParams }: PageProps) {
     redirect(`/not-yet?d=${formatDateOnly(new Date(result.effectiveFromIso))}`);
   }
 
-  const { config, assetUrls } = result.page;
+  const { config, assetUrls, templateCode } = result.page;
 
-  // 只传「配置里引用且服务端确认可用」的素材；顺序与后台配置一致
+  // 新版四套模板：配置由后台/客户资料生成，图片地址已由服务端校验并重写为可访问地址
+  if (templateCode === "love-v4") {
+    return (
+      <>
+        {preview ? <PreviewBanner /> : null}
+        <AnniversaryExperience
+          config={config as unknown as AnniversaryConfig}
+          initialToday={todayInTimeZone()}
+        />
+      </>
+    );
+  }
+  if (templateCode === "love-v5") {
+    return (
+      <>
+        {preview ? <PreviewBanner /> : null}
+        <CinematicAnniversaryExperience
+          config={config as unknown as CinematicAnniversaryConfig}
+          initialToday={todayInTimeZone()}
+        />
+      </>
+    );
+  }
+  if (templateCode === "confession-v1") {
+    return (
+      <>
+        {preview ? <PreviewBanner /> : null}
+        <ConfessionExperience
+          config={config as unknown as ConfessionPageConfig}
+          showcaseBadge={preview ? "管理员预览 · 当前为客户资料生成页面" : undefined}
+        />
+      </>
+    );
+  }
+  if (templateCode === "confession-v2") {
+    return (
+      <div className="relative bg-[#f6f0e5]">
+        {preview ? <PreviewBanner /> : null}
+        <LetterConfessionExperience
+          config={config as unknown as LetterConfessionConfig}
+          showcaseBadge={preview ? "管理员预览 · 当前为客户资料生成页面" : undefined}
+        />
+      </div>
+    );
+  }
+
+  // 旧版 love-v1~v3：只传「配置里引用且服务端确认可用」的素材；顺序与后台配置一致
   const photos: LovePhoto[] = config.photos.flatMap((photo) => {
     const url = assetUrls[photo.assetId];
     return url ? [{ url, caption: photo.caption }] : [];
   });
 
+  const templateProps = {
+    config,
+    coverUrl: config.coverAssetId ? (assetUrls[config.coverAssetId] ?? null) : null,
+    musicUrl: config.musicAssetId ? (assetUrls[config.musicAssetId] ?? null) : null,
+    days: daysTogether(config.startDate),
+    photos,
+    preview,
+  };
+
   return (
     <>
       {preview ? <PreviewBanner /> : null}
-      <LoveExperience
-        config={config}
-        coverUrl={config.coverAssetId ? (assetUrls[config.coverAssetId] ?? null) : null}
-        musicUrl={config.musicAssetId ? (assetUrls[config.musicAssetId] ?? null) : null}
-        days={daysTogether(config.startDate)}
-        photos={photos}
-        preview={preview}
-      />
+      {templateCode === "love-v2" ? (
+        <LoveMagazineTemplate {...templateProps} />
+      ) : templateCode === "love-v3" ? (
+        <LoveFilmTemplate {...templateProps} />
+      ) : (
+        <LoveExperience {...templateProps} />
+      )}
     </>
   );
 }

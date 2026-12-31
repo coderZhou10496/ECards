@@ -36,11 +36,9 @@ export const UPLOAD_RULES = {
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   PENDING: "待处理",
   PRODUCING: "制作中",
-  REVIEWING: "待审核",
   TO_DELIVER: "待交付",
   COMPLETED: "已完成",
   CANCELLED: "已取消",
-  AFTER_SALES: "售后处理中",
 };
 
 export const PAGE_STATUS_LABELS: Record<PageStatus, string> = {
@@ -73,6 +71,12 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   ORDER_CREATED: "创建订单",
   ORDER_UPDATED: "修改订单",
   ORDER_STATUS_CHANGED: "订单状态变更",
+  ORDER_DELETED: "删除订单",
+  ORDER_MATERIAL_LINK_CREATED: "生成资料收集链接",
+  ORDER_MATERIAL_LINK_REVOKED: "停用资料收集链接",
+  ORDER_MATERIAL_SUBMITTED: "客户提交资料",
+  ORDER_MATERIAL_CONFIRMED: "确认客户资料",
+  ORDER_MATERIAL_REOPENED: "重新开放资料修改",
   TEMPLATE_STATUS_CHANGED: "模板启停",
   PAGE_CREATED: "创建网页",
   PAGE_CONFIG_UPDATED: "保存网页配置",

@@ -126,6 +126,9 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
                             {order.title}
                           </p>
                         ) : null}
+                        <p className="text-muted/70 mt-0.5 max-w-52 truncate text-[11px]">
+                          {order.template ? order.template.name : "模板未选择"}
+                        </p>
                       </td>
                       <td className={tdClass}>
                         <StatusBadge kind="order" status={order.status} />

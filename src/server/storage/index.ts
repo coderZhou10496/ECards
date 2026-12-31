@@ -4,7 +4,15 @@ import path from "node:path";
 import { serverEnv } from "@/lib/env";
 import { AppError, Errors } from "@/server/utils/errors";
 
-export type StorageObject = { key: string; body: Buffer; contentType: string };
+export type StorageObject = {
+  key: string;
+  body: Buffer;
+  contentType: string;
+  /** 对象自定义元数据，OSS 上写入 x-oss-meta-*（键值须为 ASCII） */
+  metadata?: Record<string, string>;
+  /** 对象标签，OSS 上写入 x-oss-tagging，可在控制台按标签筛选 */
+  tags?: Record<string, string>;
+};
 
 export interface StorageDriver {
   put(object: StorageObject): Promise<void>;

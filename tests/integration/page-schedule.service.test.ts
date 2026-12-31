@@ -47,7 +47,7 @@ beforeAll(async () => {
 
   const created = await orderService.createOrder(
     owner,
-    { customerId, amountCents: 19900, packageDays: 60, title: "排期测试订单" },
+    { customerId, templateCode: "love-v1", amountCents: 19900, title: "排期测试订单" },
     meta,
     `schedule-${runId}`,
   );
@@ -118,7 +118,7 @@ describe("网页生效日期", () => {
     // 一单一页：这里单独建订单，避免上一个用例占用同一订单
     const extra = await orderService.createOrder(
       owner,
-      { customerId, amountCents: 19900, packageDays: 30, title: "排期校验订单" },
+      { customerId, templateCode: "love-v1", amountCents: 19900, title: "排期校验订单" },
       meta,
       `schedule-invalid-${runId}`,
     );

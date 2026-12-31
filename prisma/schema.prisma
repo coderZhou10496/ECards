@@ -33,11 +33,9 @@ enum AdminStatus {
 enum OrderStatus {
   PENDING // 待处理
   PRODUCING // 制作中
-  REVIEWING // 待审核
   TO_DELIVER // 待交付
   COMPLETED // 已完成
   CANCELLED // 已取消
-  AFTER_SALES // 售后处理中
 }
 
 /// 网页状态：与《时屿前后端开发规范》3.6 的四种状态严格一致
@@ -136,9 +134,9 @@ model Customer {
   wechat String? @db.VarChar(64)
   note   String? @db.Text
 
-  createdAt DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt DateTime  @updatedAt @db.Timestamptz(3)
-  deletedAt DateTime? @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @db.Timestamptz(3)
+  deletedAt  DateTime? @db.Timestamptz(3)
   /// 停用（归档）时间：列表默认隐藏、不能新建订单，但订单/网页/审计全部保留
   archivedAt DateTime? @db.Timestamptz(3)
 
@@ -160,15 +158,20 @@ model Order {
   /// 对外订单号：SY + yyyyMMdd + 6 位随机 base32
   orderNo String @unique @db.VarChar(32)
 
-  customerId  String
-  status      OrderStatus @default(PENDING)
+  customerId   String
+  status       OrderStatus @default(PENDING)
   /// 金额（分），由后台手工录入
-  amountCents Int         @default(0)
-  currency    String      @default("CNY") @db.Char(3)
-  /// 套餐天数快照（30/90/365 或自定义）
-  packageDays Int?
-  title       String?     @db.VarChar(120)
-  note        String?     @db.Text
+  amountCents  Int         @default(0)
+  currency     String      @default("CNY") @db.Char(3)
+  title        String?     @db.VarChar(120)
+  note         String?     @db.Text
+  /// 订单选定的网页模板编码（如 love-v1 / confession-v1）；历史订单可为空
+  templateCode String?     @db.VarChar(48)
+  /// 由模板主题派生的资料表单类型（LOVE / PROPOSAL），随订单固化，避免模板改名影响资料表单
+  formKey      String?     @db.VarChar(24)
+  /// 恋爱纪念日订单的展示目标：按周年（YEARS）或在一起第几天（DAYS）；历史订单为空时默认一周年
+  anniversaryUnit  String? @db.VarChar(8)
+  anniversaryValue Int?
 
   createdById String?
   confirmedAt DateTime? @db.Timestamptz(3)
@@ -179,9 +182,11 @@ model Order {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
-  customer  Customer    @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  createdBy Admin?      @relation("OrderCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  page      CustomPage?
+  customer           Customer            @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  createdBy          Admin?              @relation("OrderCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  page               CustomPage?
+  materialCollection MaterialCollection?
+  assets             Asset[]
 
   @@index([customerId])
   @@index([status, createdAt])
@@ -290,6 +295,8 @@ model Asset {
   id         String    @id @default(cuid())
   pageId     String?
   customerId String?
+  /// 客户通过资料收集页上传的图片会挂在订单下（pageId 为空），方便后台按订单查看
+  orderId    String?
   kind       AssetKind
 
   bucket     String  @db.VarChar(64)
@@ -311,12 +318,42 @@ model Asset {
 
   page       CustomPage? @relation(fields: [pageId], references: [id], onDelete: Restrict)
   customer   Customer?   @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  order      Order?      @relation(fields: [orderId], references: [id], onDelete: SetNull)
   uploadedBy Admin?      @relation("AssetUploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
 
   @@index([pageId, kind, sortOrder])
   @@index([customerId])
+  @@index([orderId, kind, sortOrder])
   @@index([deletedAt])
   @@map("assets")
+}
+
+// --------------------------- 客户资料收集 ---------------------------
+
+/// 每个订单最多一条资料收集记录：随机 token 链接，客户免登录填写文字并上传照片
+model MaterialCollection {
+  id             String    @id @default(cuid())
+  orderId        String    @unique
+  /// 链接令牌：32 位 base62 随机串，不可推测
+  token          String    @unique @db.VarChar(64)
+  /// 生成链接时固化的资料表单类型（LOVE / PROPOSAL）；之后订单换模板不影响已发链接的字段结构
+  formKey        String    @default("LOVE") @db.VarChar(24)
+  tokenExpiresAt DateTime  @db.Timestamptz(3)
+  revokedAt      DateTime? @db.Timestamptz(3)
+  submittedAt    DateTime? @db.Timestamptz(3)
+  confirmedAt    DateTime? @db.Timestamptz(3)
+  /// 提交次数：客户可在确认前反复修改并重新提交，后台以最新一次为准
+  revision       Int       @default(0)
+  /// 客户填写内容（已通过对应 formKey 的资料表单校验；不含后台私有字段）
+  data           Json?
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([tokenExpiresAt])
+  @@map("material_collections")
 }
 
 // ------------------------------- 续费 -------------------------------

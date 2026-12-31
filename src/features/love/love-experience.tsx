@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Heart } from "lucide-react";
+import { Check, Heart } from "lucide-react";
 import type { LoveConfig } from "@/lib/validators/page-config.schema";
 import { LoveCover } from "./love-cover";
 import { LoveLetter } from "./love-letter";
@@ -127,8 +127,159 @@ export function LoveExperience({
             ) : null}
           </header>
 
+          {/* 恋爱数字：一眼看到这段故事的「厚度」 */}
+          <dl className="border-line mt-8 grid grid-cols-4 gap-2 border-y py-4 text-center">
+            <div>
+              <dt className="text-muted text-[10px] tracking-wider">在一起</dt>
+              <dd className="text-rose-deep mt-1 font-serif text-lg tabular-nums">
+                {days > 0 ? days : "—"}
+                <span className="ml-0.5 text-[10px] font-sans">天</span>
+              </dd>
+            </div>
+            <div>
+              <dt className="text-muted text-[10px] tracking-wider">珍藏照片</dt>
+              <dd className="text-rose-deep mt-1 font-serif text-lg tabular-nums">
+                {photos.length}
+                <span className="ml-0.5 text-[10px] font-sans">张</span>
+              </dd>
+            </div>
+            <div>
+              <dt className="text-muted text-[10px] tracking-wider">重要时刻</dt>
+              <dd className="text-rose-deep mt-1 font-serif text-lg tabular-nums">
+                {config.timeline.length}
+                <span className="ml-0.5 text-[10px] font-sans">个</span>
+              </dd>
+            </div>
+            <div>
+              <dt className="text-muted text-[10px] tracking-wider">已实现心愿</dt>
+              <dd className="text-rose-deep mt-1 font-serif text-lg tabular-nums">
+                {config.wishes.filter((wish) => wish.done).length}
+                <span className="text-muted/70 text-[10px] font-sans">
+                  /{config.wishes.length}
+                </span>
+              </dd>
+            </div>
+          </dl>
+
           <PhotoGallery photos={photos} />
+
+          {config.heartbeats.length > 0 ? (
+            <section aria-label="心动瞬间" className="mt-14">
+              <div className="mb-5 flex items-end justify-between">
+                <h2 className="text-ink font-serif text-lg">心动瞬间</h2>
+                <span className="text-muted text-[10px] tracking-[0.3em]">HEARTBEATS</span>
+              </div>
+              <ul className="space-y-2.5">
+                {config.heartbeats.map((beat, index) => (
+                  <li
+                    key={beat.id}
+                    className="border-rose-soft bg-rose-soft/25 flex gap-3 rounded-2xl border px-4 py-3.5"
+                  >
+                    <Heart
+                      aria-hidden
+                      className="text-rose/55 mt-1 h-3.5 w-3.5 shrink-0"
+                      fill="currentColor"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className={`font-serif leading-7 break-words ${
+                          index === 0 ? "text-ink text-[15px]" : "text-ink-soft text-[13px]"
+                        }`}
+                      >
+                        {beat.text}
+                      </p>
+                    </div>
+                    <span className="text-rose/45 shrink-0 pt-1 font-serif text-[10px] tabular-nums">
+                      {String(index + 1).padStart(2, "0")}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
           <LoveTimeline items={config.timeline} />
+
+          {config.facts.length > 0 ? (
+            <section aria-label="关于我们" className="mt-14">
+              <div className="mb-5 flex items-end justify-between">
+                <h2 className="text-ink font-serif text-lg">关于我们</h2>
+                <span className="text-muted text-[10px] tracking-[0.3em]">LOVE FILE</span>
+              </div>
+              <dl className="grid gap-2.5">
+                {config.facts.map((fact, index) => (
+                  <div
+                    key={fact.id}
+                    className="border-line flex gap-3 rounded-2xl border bg-white/70 px-4 py-3.5"
+                  >
+                    <span className="text-rose/60 w-6 shrink-0 pt-0.5 font-serif text-xs tabular-nums">
+                      {String(index + 1).padStart(2, "0")}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <dt className="text-rose-deep text-[11px] tracking-wider">{fact.label}</dt>
+                      <dd className="text-ink-soft mt-1 text-[13px] leading-6 break-words">
+                        {fact.value}
+                      </dd>
+                    </div>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ) : null}
+
+          {config.wishes.length > 0 ? (
+            <section aria-label="一起完成的事" className="mt-14">
+              <div className="mb-4 flex items-end justify-between">
+                <h2 className="text-ink font-serif text-lg">一起完成的事</h2>
+                <span className="text-muted text-xs tabular-nums">
+                  {config.wishes.filter((wish) => wish.done).length} / {config.wishes.length} 已实现
+                </span>
+              </div>
+              <div className="bg-line h-1 w-full overflow-hidden rounded-full">
+                <div
+                  className="bg-rose h-full rounded-full"
+                  style={{
+                    width: `${Math.round(
+                      (config.wishes.filter((wish) => wish.done).length / config.wishes.length) *
+                        100,
+                    )}%`,
+                  }}
+                />
+              </div>
+              <ol className="mt-4 space-y-2.5">
+                {config.wishes.map((wish) => (
+                  <li
+                    key={wish.id}
+                    className="border-line flex items-start gap-3 rounded-xl border px-3.5 py-3"
+                  >
+                    <span
+                      aria-hidden
+                      className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border ${
+                        wish.done
+                          ? "border-rose bg-rose text-white"
+                          : "border-line text-transparent"
+                      }`}
+                    >
+                      <Check className="h-3 w-3" />
+                    </span>
+                    <span
+                      className={`text-[13px] leading-6 break-words ${
+                        wish.done ? "text-muted line-through decoration-rose/40" : "text-ink-soft"
+                      }`}
+                    >
+                      {wish.text}
+                    </span>
+                    {wish.done ? (
+                      <span className="text-rose-deep ml-auto shrink-0 text-[10px] tracking-wider">
+                        已实现
+                      </span>
+                    ) : null}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          ) : null}
+
           <LoveLetter letter={config.letter} />
 
           {config.ending.trim() ? (

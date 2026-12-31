@@ -54,7 +54,7 @@ function isAdminPath(pathname: string): boolean {
 }
 
 /** 主题展示路径：新增生日/圣诞等主题时在此追加，避免分散判断 */
-const THEME_ROUTES = ["/love"] as const;
+const THEME_ROUTES = ["/love", "/templates", "/collect"] as const;
 
 function isThemePath(pathname: string): boolean {
   return THEME_ROUTES.some((route) => pathname === route || pathname.startsWith(`${route}/`));

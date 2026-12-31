@@ -1,6 +1,9 @@
 import "server-only";
 import type { AssetKind, OrderStatus, PageStatus } from "@/server/db/generated/enums";
 import { assetContentUrl } from "@/lib/assets";
+import { resolveAdminMaterialState } from "@/lib/material-collection";
+import { getWebTemplateOption } from "@/lib/web-templates";
+import { anniversaryTargetForOrder } from "@/lib/anniversary-target";
 import type {
   AssetDto,
   CustomerDto,
@@ -46,33 +49,64 @@ type OrderListRow = {
   orderNo: string;
   status: OrderStatus;
   amountCents: number;
-  packageDays: number | null;
   title: string | null;
   createdAt: Date;
+  templateCode: string | null;
+  anniversaryUnit: string | null;
+  anniversaryValue: number | null;
   customer: { id: string; name: string };
   page: { id: string; slug: string; status: PageStatus; config: unknown } | null;
+  materialCollection: {
+    tokenExpiresAt: Date;
+    revokedAt: Date | null;
+    submittedAt: Date | null;
+    confirmedAt: Date | null;
+  } | null;
 };
 
+function mapOrderTemplate(code: string | null): OrderListItem["template"] {
+  const option = getWebTemplateOption(code);
+  if (!option) return null;
+  return {
+    code: option.code,
+    name: option.name,
+    shortName: option.shortName,
+    themeLabel: option.themeLabel,
+    formKey: option.formKey,
+    supportsPageCreation: option.supportsPageCreation,
+  };
+}
+
 export function mapOrderListItem(row: OrderListRow): OrderListItem {
+  const template = mapOrderTemplate(row.templateCode);
   return {
     id: row.id,
     orderNo: row.orderNo,
     status: row.status as OrderStatusKey,
     amountCents: row.amountCents,
-    packageDays: row.packageDays,
     title: row.title,
     createdAt: row.createdAt.toISOString(),
+    template,
+    anniversaryTarget: anniversaryTargetForOrder(
+      template?.formKey,
+      row.anniversaryUnit,
+      row.anniversaryValue,
+    ),
     customer: { id: row.customer.id, name: row.customer.name },
     page: row.page
       ? { id: row.page.id, slug: row.page.slug, status: row.page.status as PageStatusKey }
       : null,
     material: row.page ? summarizeMaterials(row.page.config) : null,
+    materialCollectionState: row.materialCollection
+      ? resolveAdminMaterialState(row.materialCollection)
+      : null,
   };
 }
 
 type AssetRow = {
   id: string;
   kind: AssetKind;
+  objectKey: string;
   mimeType: string;
   sizeBytes: number;
   width: number | null;
@@ -86,6 +120,7 @@ export function mapAsset(row: AssetRow): AssetDto {
   return {
     id: row.id,
     kind: row.kind,
+    objectKey: row.objectKey,
     mimeType: row.mimeType,
     sizeBytes: row.sizeBytes,
     width: row.width,

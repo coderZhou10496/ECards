@@ -5,7 +5,14 @@ import { randomUuid } from "@/lib/uuid";
 import { useRouter } from "next/navigation";
 import { ApiError, apiRequest, fieldErrors } from "@/lib/api-client";
 import { parseYuanToCents } from "@/lib/money";
-import { PACKAGE_DAYS } from "@/lib/constants";
+import { getMaterialFormDefinition } from "@/lib/material-forms";
+import { getWebTemplateGroups, getWebTemplateOption } from "@/lib/web-templates";
+import {
+  DEFAULT_ANNIVERSARY_TARGET,
+  isValidAnniversaryTarget,
+  type AnniversaryTarget,
+} from "@/lib/anniversary-target";
+import { AnniversaryTargetField } from "@/features/orders/anniversary-target-field";
 import {
   inputClass,
   labelClass,
@@ -27,14 +34,21 @@ export function OrderForm({
   const idempotencyKey = useRef<string>(randomUuid());
 
   const [customerId, setCustomerId] = useState(defaultCustomerId ?? customers[0]?.id ?? "");
+  const [templateCode, setTemplateCode] = useState("");
+  const [anniversaryTarget, setAnniversaryTarget] = useState<AnniversaryTarget>({
+    ...DEFAULT_ANNIVERSARY_TARGET,
+  });
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState("");
-  const [packageDays, setPackageDays] = useState<string>(String(PACKAGE_DAYS[0]));
   const [note, setNote] = useState("");
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const templateGroups = getWebTemplateGroups();
+  const selectedTemplate = getWebTemplateOption(templateCode);
+  const isLoveTemplate = selectedTemplate?.formKey === "LOVE";
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -49,6 +63,19 @@ export function OrderForm({
       setError("请选择客户");
       return;
     }
+    if (!templateCode) {
+      setErrors({ templateCode: "请选择网页模板" });
+      setError("请选择网页模板，不同主题需要客户填写的资料不同。");
+      return;
+    }
+    if (
+      isLoveTemplate &&
+      !isValidAnniversaryTarget(anniversaryTarget.unit, anniversaryTarget.value)
+    ) {
+      setErrors({ anniversaryValue: "请填写 1–36500 之间的整数天数" });
+      setError("请填写正确的纪念日天数");
+      return;
+    }
 
     setSubmitting(true);
     setError(null);
@@ -60,9 +87,15 @@ export function OrderForm({
         headers: { "idempotency-key": idempotencyKey.current },
         json: {
           customerId,
+          templateCode,
+          ...(isLoveTemplate
+            ? {
+                anniversaryUnit: anniversaryTarget.unit,
+                anniversaryValue: anniversaryTarget.value,
+              }
+            : {}),
           title,
           amountCents,
-          packageDays: packageDays ? Number(packageDays) : null,
           note,
         },
       });
@@ -105,6 +138,73 @@ export function OrderForm({
           ) : null}
         </div>
 
+        <div className="space-y-1.5 sm:col-span-2">
+          <label className={labelClass} htmlFor="order-template">
+            网页模板 <span className="text-rose-deep">*</span>
+          </label>
+          <select
+            id="order-template"
+            className={inputClass}
+            value={templateCode}
+            onChange={(event) => {
+              setTemplateCode(event.target.value);
+              setErrors((prev) => {
+                if (!prev.templateCode && !prev.anniversaryValue) return prev;
+                const next = { ...prev };
+                delete next.templateCode;
+                delete next.anniversaryValue;
+                return next;
+              });
+            }}
+            required
+          >
+            <option value="">请选择网页模板（按主题决定客户资料表）</option>
+            {templateGroups.map((group) => (
+              <optgroup key={group.theme} label={group.themeLabel}>
+                {group.options.map((option) => (
+                  <option key={option.code} value={option.code}>
+                    {option.name}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+          {selectedTemplate ? (
+            <p className="text-muted/90 text-[11px] leading-5">
+              {selectedTemplate.description}
+              <br />
+              客户资料表：{getMaterialFormDefinition(selectedTemplate.formKey).title}
+              {selectedTemplate.supportsPageCreation
+                ? ""
+                : "（该模板网页配置编辑器暂未接入后台，订单可先按此主题收集资料）"}
+            </p>
+          ) : (
+            <p className="text-muted/80 text-[11px] leading-5">
+              恋爱纪念日与恋爱表白需要的客户资料不同；订单选定模板后，生成资料链接时会自动使用对应主题的资料表。
+            </p>
+          )}
+          {errors.templateCode ? (
+            <p className="text-[11px] text-[#9b3b3b]">{errors.templateCode}</p>
+          ) : null}
+        </div>
+
+        {isLoveTemplate ? (
+          <AnniversaryTargetField
+            value={anniversaryTarget}
+            onChange={(next) => {
+              setAnniversaryTarget(next);
+              setErrors((prev) => {
+                if (!prev.anniversaryValue) return prev;
+                const { anniversaryValue: _removed, ...rest } = prev;
+                return rest;
+              });
+            }}
+            disabled={submitting}
+            idPrefix="order-anniversary"
+            error={errors.anniversaryValue}
+          />
+        ) : null}
+
         <div className="space-y-1.5">
           <label className={labelClass} htmlFor="order-title">
             订单标题
@@ -138,25 +238,6 @@ export function OrderForm({
           ) : null}
         </div>
 
-        <div className="space-y-1.5">
-          <label className={labelClass} htmlFor="order-package">
-            套餐天数（参考）
-          </label>
-          <select
-            id="order-package"
-            className={inputClass}
-            value={packageDays}
-            onChange={(event) => setPackageDays(event.target.value)}
-          >
-            {PACKAGE_DAYS.map((days) => (
-              <option key={days} value={days}>
-                {days} 天
-              </option>
-            ))}
-            <option value="">不限 / 待定</option>
-          </select>
-          <p className="text-muted/80 text-[11px]">实际有效期在创建网页时确定</p>
-        </div>
 
         <div className="space-y-1.5 sm:col-span-2">
           <label className={labelClass} htmlFor="order-note">

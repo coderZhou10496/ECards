@@ -43,7 +43,10 @@ describe("resolveHostRoute", () => {
     expect(route("admin.shiyuweb.cn", "/api/admin/customers")).toEqual({ type: "next" });
     // 后台域需要承载「预览客户页」
     expect(route("admin.shiyuweb.cn", "/love/abcdef")).toEqual({ type: "next" });
+    // 后台域可以预览资料收集页，但公开资料接口只在展示域开放
+    expect(route("admin.shiyuweb.cn", "/collect/abcdef")).toEqual({ type: "next" });
     expect(route("admin.shiyuweb.cn", "/api/public/love/abc")).toEqual({ type: "not-found" });
+    expect(route("admin.shiyuweb.cn", "/api/public/material/abc")).toEqual({ type: "not-found" });
     expect(route("admin.shiyuweb.cn", "/birthday/abcdef")).toEqual({ type: "not-found" });
   });
 
@@ -53,6 +56,10 @@ describe("resolveHostRoute", () => {
     expect(route("love.shiyuweb.cn", "/unavailable")).toEqual({ type: "next" });
     expect(route("love.shiyuweb.cn", "/not-yet")).toEqual({ type: "next" });
     expect(route("love.shiyuweb.cn", "/api/public/love/abc/assets/xyz")).toEqual({
+      type: "next",
+    });
+    expect(route("love.shiyuweb.cn", "/collect/abcdef")).toEqual({ type: "next" });
+    expect(route("love.shiyuweb.cn", "/api/public/material/abcdef/assets/xyz")).toEqual({
       type: "next",
     });
     expect(route("love.shiyuweb.cn", "/admin/login")).toEqual({
@@ -79,6 +86,10 @@ describe("resolveHostRoute", () => {
     expect(route("www.shiyuweb.cn", "/love/abcdef")).toEqual({
       type: "redirect",
       to: "https://love.shiyuweb.cn/love/abcdef",
+    });
+    expect(route("www.shiyuweb.cn", "/collect/abcdef")).toEqual({
+      type: "redirect",
+      to: "https://love.shiyuweb.cn/collect/abcdef",
     });
     expect(route("www.shiyuweb.cn", "/")).toEqual({ type: "next" });
   });

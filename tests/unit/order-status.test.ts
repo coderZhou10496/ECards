@@ -1,33 +1,33 @@
 import { describe, expect, it } from "vitest";
 import {
   assertTransition,
+  autoOrderStatusAfterMaterialSubmitted,
+  autoOrderStatusAfterPagePublished,
   buildStatusPatch,
   canTransition,
   nextStatuses,
 } from "@/server/domain/order-status";
 import { AppError } from "@/server/utils/errors";
 
-describe("订单状态机", () => {
-  it("按规范允许正向流转（7 态，素材状态已并入制作中）", () => {
+describe("订单状态机（5 态精简流程）", () => {
+  it("主流程正向流转：待处理 → 制作中 → 待交付 → 已完成", () => {
     expect(canTransition("PENDING", "PRODUCING")).toBe(true);
-    expect(canTransition("PRODUCING", "REVIEWING")).toBe(true);
-    expect(canTransition("REVIEWING", "TO_DELIVER")).toBe(true);
+    expect(canTransition("PRODUCING", "TO_DELIVER")).toBe(true);
     expect(canTransition("TO_DELIVER", "COMPLETED")).toBe(true);
-    expect(canTransition("COMPLETED", "AFTER_SALES")).toBe(true);
-    expect(canTransition("AFTER_SALES", "COMPLETED")).toBe(true);
   });
 
-  it("允许业务需要的退回（审核退回制作、待交付退回审核）", () => {
-    expect(canTransition("REVIEWING", "PRODUCING")).toBe(true);
-    expect(canTransition("TO_DELIVER", "REVIEWING")).toBe(true);
+  it("允许退回制作中与售后返工", () => {
+    expect(canTransition("TO_DELIVER", "PRODUCING")).toBe(true);
+    expect(canTransition("COMPLETED", "PRODUCING")).toBe(true);
   });
 
   it("禁止跳跃与终态复活", () => {
-    expect(canTransition("PENDING", "REVIEWING")).toBe(false);
+    expect(canTransition("PENDING", "TO_DELIVER")).toBe(false);
     expect(canTransition("PENDING", "COMPLETED")).toBe(false);
+    expect(canTransition("PRODUCING", "COMPLETED")).toBe(false);
     expect(canTransition("CANCELLED", "PENDING")).toBe(false);
+    expect(canTransition("CANCELLED", "PRODUCING")).toBe(false);
     expect(canTransition("CANCELLED", "COMPLETED")).toBe(false);
-    expect(canTransition("COMPLETED", "PENDING")).toBe(false);
   });
 
   it("非法跳转抛 409 业务错误", () => {
@@ -49,12 +49,33 @@ describe("订单状态机", () => {
     expect(nextStatuses("CANCELLED")).toHaveLength(0);
   });
 
+  it("自动流转：客户提交资料仅把待处理推进到制作中", () => {
+    expect(autoOrderStatusAfterMaterialSubmitted("PENDING")).toBe("PRODUCING");
+    expect(autoOrderStatusAfterMaterialSubmitted("PRODUCING")).toBeNull();
+    expect(autoOrderStatusAfterMaterialSubmitted("TO_DELIVER")).toBeNull();
+    expect(autoOrderStatusAfterMaterialSubmitted("COMPLETED")).toBeNull();
+    expect(autoOrderStatusAfterMaterialSubmitted("CANCELLED")).toBeNull();
+  });
+
+  it("自动流转：网页发布把待处理/制作中推进到待交付", () => {
+    expect(autoOrderStatusAfterPagePublished("PENDING")).toBe("TO_DELIVER");
+    expect(autoOrderStatusAfterPagePublished("PRODUCING")).toBe("TO_DELIVER");
+    expect(autoOrderStatusAfterPagePublished("TO_DELIVER")).toBeNull();
+    expect(autoOrderStatusAfterPagePublished("COMPLETED")).toBeNull();
+    expect(autoOrderStatusAfterPagePublished("CANCELLED")).toBeNull();
+  });
+
   it("状态变更写入对应时间戳，且不覆盖首次时间", () => {
     const now = new Date("2026-12-09T10:00:00Z");
 
     expect(buildStatusPatch("PRODUCING", now, {})).toEqual({
       status: "PRODUCING",
       confirmedAt: now,
+    });
+
+    expect(buildStatusPatch("TO_DELIVER", now, {})).toEqual({
+      status: "TO_DELIVER",
+      deliveredAt: now,
     });
 
     const firstConfirmed = new Date("2026-12-01T10:00:00Z");
@@ -66,8 +87,5 @@ describe("订单状态机", () => {
       status: "CANCELLED",
       cancelledAt: now,
     });
-
-    // 没有时间戳副作用的状态只改 status
-    expect(buildStatusPatch("REVIEWING", now, {})).toEqual({ status: "REVIEWING" });
   });
 });

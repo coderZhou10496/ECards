@@ -103,7 +103,7 @@ describe("订单与幂等", () => {
   it("创建订单：订单号符合规则、金额为整数分、状态待处理", async () => {
     const result = await orderService.createOrder(
       context,
-      { customerId, amountCents: 29900, packageDays: 90, title: "恋爱纪念页" },
+      { customerId, templateCode: "love-v1", amountCents: 29900, title: "恋爱纪念页" },
       meta,
       null,
     );
@@ -118,7 +118,7 @@ describe("订单与幂等", () => {
 
   it("同一幂等键重复提交返回首次结果，不产生第二笔订单", async () => {
     const key = `idem-${runId}-a`;
-    const payload = { customerId, amountCents: 19900, title: "幂等测试订单" };
+    const payload = { customerId, templateCode: "love-v1", amountCents: 19900, title: "幂等测试订单" };
 
     const first = await orderService.createOrder(context, payload, meta, key);
     const second = await orderService.createOrder(context, payload, meta, key);
@@ -132,10 +132,10 @@ describe("订单与幂等", () => {
 
   it("同一幂等键换了请求内容返回 409", async () => {
     const key = `idem-${runId}-b`;
-    await orderService.createOrder(context, { customerId, amountCents: 100 }, meta, key);
+    await orderService.createOrder(context, { customerId, templateCode: "love-v1", amountCents: 100 }, meta, key);
 
     await expect(
-      orderService.createOrder(context, { customerId, amountCents: 200 }, meta, key),
+      orderService.createOrder(context, { customerId, templateCode: "love-v1", amountCents: 200 }, meta, key),
     ).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
   });
 
@@ -149,7 +149,7 @@ describe("订单与幂等", () => {
 
     expect(detail.status).toBe("PRODUCING");
     expect(detail.confirmedAt).not.toBeNull();
-    expect(detail.nextStatuses).toContain("REVIEWING");
+    expect(detail.nextStatuses).toContain("TO_DELIVER");
 
     const log = await prisma.auditLog.findFirst({
       where: { targetType: "ORDER", targetId: orderId, action: "ORDER_STATUS_CHANGED" },

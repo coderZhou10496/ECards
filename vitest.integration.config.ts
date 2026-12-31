@@ -21,6 +21,7 @@ export default defineConfig({
     alias: {
       "server-only": resolve(import.meta.dirname, "tests/stubs/server-only.ts"),
     },
+    globalSetup: ["tests/integration/global-setup.ts"],
     reporters: ["default"],
     testTimeout: 30_000,
     // 串行执行，避免多个用例同时写入同一批测试账号

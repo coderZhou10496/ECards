@@ -4,27 +4,72 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, apiRequest, fieldErrors } from "@/lib/api-client";
 import { centsToYuan, parseYuanToCents } from "@/lib/money";
-import { PACKAGE_DAYS } from "@/lib/constants";
+import { getMaterialFormDefinition } from "@/lib/material-forms";
+import { getWebTemplateGroups, getWebTemplateOption } from "@/lib/web-templates";
+import {
+  DEFAULT_ANNIVERSARY_TARGET,
+  isValidAnniversaryTarget,
+  type AnniversaryTarget,
+} from "@/lib/anniversary-target";
+import { AnniversaryTargetField } from "@/features/orders/anniversary-target-field";
 import { inputClass, labelClass, primaryButtonClass } from "@/components/ui/styles";
 import type { OrderListItem } from "@/types/api";
 
-export function OrderEditForm({ order }: { order: OrderDetailLike }) {
+export function OrderEditForm({
+  order,
+  materialSubmitted = false,
+  materialFormKey = null,
+}: {
+  order: OrderDetailLike;
+  /** 客户是否已提交资料：已提交时禁止跨主题更换模板，同主题换风格仍允许 */
+  materialSubmitted?: boolean;
+  /** 已有资料收集链接固化的表单类型（历史订单补选模板时用于判断同主题） */
+  materialFormKey?: "LOVE" | "PROPOSAL" | null;
+}) {
   const router = useRouter();
+  const [templateCode, setTemplateCode] = useState(order.templateCode ?? "");
+  const [anniversaryTarget, setAnniversaryTarget] = useState<AnniversaryTarget>(
+    order.anniversaryTarget ?? { ...DEFAULT_ANNIVERSARY_TARGET },
+  );
   const [title, setTitle] = useState(order.title ?? "");
   const [amount, setAmount] = useState(centsToYuan(order.amountCents));
-  const [packageDays, setPackageDays] = useState(
-    order.packageDays ? String(order.packageDays) : "",
-  );
   const [note, setNote] = useState(order.note ?? "");
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<{ type: "ok" | "error"; text: string } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const editable = order.status !== "CANCELLED";
+  const templateGroups = getWebTemplateGroups();
+  const currentTemplate = getWebTemplateOption(order.templateCode);
+  const selectedTemplate = getWebTemplateOption(templateCode);
+  const isLoveTemplate = selectedTemplate?.formKey === "LOVE";
+  const currentFormKey = currentTemplate?.formKey ?? materialFormKey;
+  const crossesTheme = Boolean(
+    materialSubmitted &&
+      selectedTemplate &&
+      currentFormKey !== null &&
+      currentFormKey !== selectedTemplate.formKey,
+  );
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (submitting || !editable) return;
+
+    if (!templateCode) {
+      setMessage({ type: "error", text: "请选择网页模板" });
+      return;
+    }
+    if (crossesTheme) {
+      setMessage({
+        type: "error",
+        text: "客户已提交当前主题的资料，暂不能更换主题模板；同主题内可以更换风格，或请新建订单重新收集资料。",
+      });
+      return;
+    }
+    if (isLoveTemplate && !isValidAnniversaryTarget(anniversaryTarget.unit, anniversaryTarget.value)) {
+      setMessage({ type: "error", text: "请填写 1–36500 之间的整数天数" });
+      return;
+    }
 
     const amountCents = parseYuanToCents(amount);
     if (amountCents === null) {
@@ -40,9 +85,15 @@ export function OrderEditForm({ order }: { order: OrderDetailLike }) {
       const data = await apiRequest<{ order: OrderListItem }>(`/api/admin/orders/${order.id}`, {
         method: "PATCH",
         json: {
+          templateCode,
+          ...(isLoveTemplate
+            ? {
+                anniversaryUnit: anniversaryTarget.unit,
+                anniversaryValue: anniversaryTarget.value,
+              }
+            : {}),
           title,
           amountCents,
-          packageDays: packageDays ? Number(packageDays) : null,
           note,
         },
       });
@@ -94,25 +145,59 @@ export function OrderEditForm({ order }: { order: OrderDetailLike }) {
           ) : null}
         </div>
 
-        <div className="space-y-1.5">
-          <label className={labelClass} htmlFor="edit-package">
-            套餐天数（参考）
+
+        <div className="space-y-1.5 sm:col-span-2">
+          <label className={labelClass} htmlFor="edit-template">
+            网页模板
           </label>
           <select
-            id="edit-package"
+            id="edit-template"
             className={inputClass}
-            value={packageDays}
-            onChange={(event) => setPackageDays(event.target.value)}
+            value={templateCode}
+            onChange={(event) => setTemplateCode(event.target.value)}
             disabled={!editable}
           >
-            <option value="">不限 / 待定</option>
-            {PACKAGE_DAYS.map((days) => (
-              <option key={days} value={days}>
-                {days} 天
-              </option>
+            <option value="">请选择网页模板（按主题决定客户资料表）</option>
+            {templateGroups.map((group) => (
+              <optgroup key={group.theme} label={group.themeLabel}>
+                {group.options.map((option) => (
+                  <option key={option.code} value={option.code}>
+                    {option.name}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
+          {selectedTemplate ? (
+            <p className="text-muted/90 text-[11px] leading-5">
+              客户资料表：{getMaterialFormDefinition(selectedTemplate.formKey).title}
+              {crossesTheme
+                ? " · 客户已提交资料，不能跨主题更换；请保持原主题，或新建订单重新收集。"
+                : materialSubmitted
+                  ? " · 客户已提交资料，可同主题内更换风格，资料表单保持不变。"
+                  : " · 客户尚未提交资料，更换主题时会同步切换资料表。"}
+            </p>
+          ) : (
+            <p className="text-muted/80 text-[11px] leading-5">
+              {order.templateCode
+                ? "当前模板不在可选目录中，请重新选择。"
+                : "该订单还没有选择网页模板；请先选择模板，才能生成对应主题的资料收集链接。"}
+            </p>
+          )}
+          {errors.templateCode ? (
+            <p className="text-[11px] text-[#9b3b3b]">{errors.templateCode}</p>
+          ) : null}
         </div>
+
+        {isLoveTemplate ? (
+          <AnniversaryTargetField
+            value={anniversaryTarget}
+            onChange={setAnniversaryTarget}
+            disabled={!editable || submitting}
+            idPrefix="edit-anniversary"
+            error={errors.anniversaryValue}
+          />
+        ) : null}
 
         <div className="space-y-1.5 sm:col-span-2">
           <label className={labelClass} htmlFor="edit-note">
@@ -159,6 +244,7 @@ type OrderDetailLike = {
   status: string;
   title: string | null;
   amountCents: number;
-  packageDays: number | null;
   note: string | null;
+  templateCode: string | null;
+  anniversaryTarget?: AnniversaryTarget | null;
 };

@@ -20,6 +20,7 @@ const ADMIN_PASSWORD = "E2e@Test-2026";
 const CUSTOMER_NAME = "E2E 测试客户";
 const STORAGE_DIR = process.env.LOCAL_STORAGE_DIR ?? "./.storage";
 const FIXTURE_FILE = path.resolve(process.cwd(), ".playwright/fixtures.json");
+const E2E_TEMPLATE_DESC = "E2E 测试临时模板（运行后自动清理）";
 
 /* ----------------------------- 媒体夹具 ----------------------------- */
 
@@ -156,12 +157,39 @@ async function main() {
     },
   });
 
-  const template = await prisma.template.findUniqueOrThrow({
+  // 旧版 love-v1 模板已从产品种子下线；e2e 网页夹具需要它，运行期间临时创建，结束后由 global-teardown 清理
+  let template = await prisma.template.findUnique({
     where: { code: "love-v1" },
     include: { versions: true },
   });
+  if (!template) {
+    const created = await prisma.template.create({
+      data: {
+        code: "love-v1",
+        name: "恋爱纪念日 · 经典心动",
+        theme: "LOVE",
+        description: E2E_TEMPLATE_DESC,
+        previewKey: "/templates/love-v1",
+        latestVersion: 1,
+      },
+    });
+    await prisma.templateVersion.create({
+      data: {
+        templateId: created.id,
+        version: 1,
+        defaultConfig: {},
+        schema: { version: 1, template: "love-v1" },
+        changelog: "E2E 测试临时模板",
+      },
+    });
+    template = await prisma.template.findUniqueOrThrow({
+      where: { code: "love-v1" },
+      include: { versions: true },
+    });
+  }
   const version = template.versions[0];
-  if (!version) throw new Error("缺少 love-v1 模板版本，请先初始化模板数据");
+  if (!version) throw new Error("缺少 love-v1 模板版本");
+  const createdTemplateCode = template.description === E2E_TEMPLATE_DESC ? "love-v1" : null;
 
   const customer = await prisma.customer.create({
     data: { name: CUSTOMER_NAME, note: "Playwright 自动生成，可安全删除" },
@@ -174,7 +202,6 @@ async function main() {
       orderNo: `SYE2E${runId.toUpperCase()}`,
       customerId: customer.id,
       amountCents: 19900,
-      packageDays: 30,
       createdById: admin.id,
       status: "PRODUCING",
       title: "E2E 恋爱纪念日",
@@ -186,7 +213,6 @@ async function main() {
       orderNo: `SYE2X${runId.toUpperCase()}`,
       customerId: customer.id,
       amountCents: 9900,
-      packageDays: 30,
       createdById: admin.id,
       status: "COMPLETED",
       title: "E2E 已到期页",
@@ -198,7 +224,6 @@ async function main() {
       orderNo: `SYE2P${runId.toUpperCase()}`,
       customerId: customer.id,
       amountCents: 9900,
-      packageDays: 30,
       createdById: admin.id,
       status: "PRODUCING",
       title: "E2E 发布流程",
@@ -353,6 +378,7 @@ async function main() {
         customerId: customer.id,
         orderIds: [order.id, expiredOrder.id, publishOrder.id],
         pageIds: [draftPage.id, expiredPage.id, publishPage.id],
+        createdTemplateCode,
       },
       null,
       2,

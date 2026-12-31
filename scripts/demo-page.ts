@@ -67,7 +67,6 @@ async function main() {
       orderNo: `SYDEMO${Date.now().toString(36).toUpperCase()}`,
       customerId: customer.id,
       amountCents: 19900,
-      packageDays: 30,
       status: "COMPLETED",
       createdById: admin.id,
       title: "恋爱纪念日 · 演示订单",

@@ -1,4 +1,5 @@
 import "server-only";
+import { Errors } from "@/server/utils/errors";
 
 type Bucket = { count: number; resetAt: number };
 
@@ -47,4 +48,12 @@ export function sweep(now: number = Date.now()): void {
 /** 仅供测试与运维脚本使用 */
 export function resetAll(): void {
   buckets.clear();
+}
+
+/** 超限时直接抛统一 429（带建议等待秒数），供公开接口使用 */
+export function assertRateLimit(key: string, limit: number, windowMs: number): void {
+  const result = consume(key, limit, windowMs);
+  if (!result.allowed) {
+    throw Errors.rateLimited(`操作过于频繁，请 ${result.retryAfterSeconds} 秒后再试`);
+  }
 }

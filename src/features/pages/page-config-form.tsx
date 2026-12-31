@@ -1,12 +1,19 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { Music, Plus, Star, Trash2, Upload } from "lucide-react";
+import { Check, Music, Plus, Star, Trash2, Upload } from "lucide-react";
 import { ApiError, apiRequest, fieldErrors } from "@/lib/api-client";
 import { randomUuid } from "@/lib/uuid";
-import type { LoveConfig, TimelineItem } from "@/lib/validators/page-config.schema";
+import { Toast } from "@/components/ui/toast";
+import type {
+  FactItem,
+  HeartbeatItem,
+  LoveConfig,
+  TimelineItem,
+  WishItem,
+} from "@/lib/validators/page-config.schema";
 import {
   inputClass,
   labelClass,
@@ -15,7 +22,7 @@ import {
 } from "@/components/ui/styles";
 import type { AssetDto, PageDetail } from "@/types/api";
 
-/** 页面配置编辑器：文案、相册、封面、背景音乐与时间轴 */
+/** 页面配置编辑器：文案、相册、封面、背景音乐、时间轴、小情话、恋爱档案与心愿清单 */
 export function PageConfigForm({ page }: { page: PageDetail }) {
   const router = useRouter();
   const initialConfig = page.config as LoveConfig;
@@ -25,16 +32,33 @@ export function PageConfigForm({ page }: { page: PageDetail }) {
     ...initialConfig,
     photos: initialConfig.photos ?? [],
     timeline: initialConfig.timeline ?? [],
+    facts: initialConfig.facts ?? [],
+    wishes: initialConfig.wishes ?? [],
+    heartbeats: initialConfig.heartbeats ?? [],
   });
   const [assets, setAssets] = useState<AssetDto[]>(page.assets);
 
   const [uploading, setUploading] = useState<"IMAGE" | "AUDIO" | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<{ type: "ok" | "error"; text: string } | null>(null);
+  const [toast, setToast] = useState<{ type: "ok" | "error"; text: string } | null>(null);
+  const toastTimer = useRef<number | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busyAssetId, setBusyAssetId] = useState<string | null>(null);
   /** 有未保存修改：相册/封面等操作只改本地状态，必须点保存才落库 */
   const [dirty, setDirty] = useState(false);
+
+  const showToast = useCallback((next: { type: "ok" | "error"; text: string }) => {
+    setToast(next);
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 3200);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    };
+  }, []);
 
   const images = useMemo(() => assets.filter((asset) => asset.kind === "IMAGE"), [assets]);
   const audios = useMemo(() => assets.filter((asset) => asset.kind === "AUDIO"), [assets]);
@@ -131,6 +155,50 @@ export function PageConfigForm({ page }: { page: PageDetail }) {
     patchConfig({ timeline: [...config.timeline, item] });
   }
 
+  function addFactItem() {
+    const item: FactItem = {
+      id: randomUuid().replace(/-/g, "").slice(0, 24),
+      label: "",
+      value: "",
+    };
+    patchConfig({ facts: [...config.facts, item] });
+  }
+
+  function updateFactItem(id: string, patch: Partial<FactItem>) {
+    patchConfig({
+      facts: config.facts.map((item) => (item.id === id ? { ...item, ...patch } : item)),
+    });
+  }
+
+  function addWishItem() {
+    const item: WishItem = {
+      id: randomUuid().replace(/-/g, "").slice(0, 24),
+      text: "",
+      done: false,
+    };
+    patchConfig({ wishes: [...config.wishes, item] });
+  }
+
+  function updateWishItem(id: string, patch: Partial<WishItem>) {
+    patchConfig({
+      wishes: config.wishes.map((item) => (item.id === id ? { ...item, ...patch } : item)),
+    });
+  }
+
+  function addHeartbeatItem() {
+    const item: HeartbeatItem = {
+      id: randomUuid().replace(/-/g, "").slice(0, 24),
+      text: "",
+    };
+    patchConfig({ heartbeats: [...config.heartbeats, item] });
+  }
+
+  function updateHeartbeatItem(id: string, text: string) {
+    patchConfig({
+      heartbeats: config.heartbeats.map((item) => (item.id === id ? { ...item, text } : item)),
+    });
+  }
+
   function updateTimelineItem(id: string, patch: Partial<TimelineItem>) {
     patchConfig({
       timeline: config.timeline.map((item) => (item.id === id ? { ...item, ...patch } : item)),
@@ -150,15 +218,15 @@ export function PageConfigForm({ page }: { page: PageDetail }) {
         method: "PATCH",
         json: { title, config },
       });
-      setMessage({ type: "ok", text: "页面配置已保存" });
+      showToast({ type: "ok", text: "页面配置已保存" });
       setDirty(false);
       router.refresh();
     } catch (cause) {
       if (cause instanceof ApiError) {
-        setMessage({ type: "error", text: cause.message });
+        showToast({ type: "error", text: cause.message });
         setErrors(fieldErrors(cause));
       } else {
-        setMessage({ type: "error", text: "保存失败，请稍后重试" });
+        showToast({ type: "error", text: "保存失败，请稍后重试" });
       }
     } finally {
       setSubmitting(false);
@@ -328,6 +396,12 @@ export function PageConfigForm({ page }: { page: PageDetail }) {
                   <figcaption className="space-y-2 p-2">
                     <p className="text-muted truncate text-[10px]">
                       {(asset.sizeBytes / 1024).toFixed(0)} KB
+                    </p>
+                    <p
+                      className="text-muted/80 truncate text-[9px]"
+                      title={`OSS 路径：${asset.objectKey}`}
+                    >
+                      OSS: {asset.objectKey}
                     </p>
 
                     <div className="flex flex-wrap gap-1.5">
@@ -543,6 +617,177 @@ export function PageConfigForm({ page }: { page: PageDetail }) {
         )}
       </section>
 
+      <section className="border-line rounded-2xl border bg-white p-5">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-ink text-sm font-medium">心动瞬间 · 想对你说的小情话</h2>
+            <p className="text-muted mt-1 text-[11px]">
+              一行一句短句，如「你没看我的时候，我其实一直在看你」，最多 30 句；不填则不展示该章节。
+            </p>
+          </div>
+
+          <button type="button" onClick={addHeartbeatItem} className={secondaryButtonClass}>
+            <Plus aria-hidden className="h-4 w-4" />
+            添加一句
+          </button>
+        </div>
+
+        {config.heartbeats.length === 0 ? (
+          <p className="bg-paper-deep/40 text-muted mt-4 rounded-xl px-4 py-3 text-xs">
+            还没有小情话。添加后，三套模板都会多出一个「心动瞬间」章节。
+          </p>
+        ) : (
+          <ul className="mt-4 space-y-2.5">
+            {config.heartbeats.map((item, index) => (
+              <li key={item.id} className="border-line rounded-xl border p-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="text-muted w-5 shrink-0 text-center text-[10px] tabular-nums">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+                  <input
+                    className={inputClass}
+                    value={item.text}
+                    maxLength={80}
+                    placeholder="一句想对 TA 说的话"
+                    aria-label={`第 ${index + 1} 句小情话`}
+                    onChange={(event) => updateHeartbeatItem(item.id, event.target.value)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      patchConfig({
+                        heartbeats: config.heartbeats.filter((entry) => entry.id !== item.id),
+                      })
+                    }
+                    className="text-muted shrink-0 rounded-xl px-2 text-[11px] underline"
+                  >
+                    删除
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="border-line rounded-2xl border bg-white p-5">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-ink text-sm font-medium">关于我们 · 恋爱档案</h2>
+            <p className="text-muted mt-1 text-[11px]">
+              问答式小档案，如「第一次见面 / 朋友的生日会」，最多 12 条；不填则不展示该章节。
+            </p>
+          </div>
+
+          <button type="button" onClick={addFactItem} className={secondaryButtonClass}>
+            <Plus aria-hidden className="h-4 w-4" />
+            添加一条
+          </button>
+        </div>
+
+        {config.facts.length === 0 ? (
+          <p className="bg-paper-deep/40 text-muted mt-4 rounded-xl px-4 py-3 text-xs">
+            还没有恋爱档案。添加后，三套模板都会多出一个「关于我们」章节。
+          </p>
+        ) : (
+          <ul className="mt-4 space-y-3">
+            {config.facts.map((item, index) => (
+              <li key={item.id} className="border-line rounded-xl border p-3">
+                <div className="grid gap-2 sm:grid-cols-[170px_1fr_auto]">
+                  <input
+                    className={inputClass}
+                    value={item.label}
+                    maxLength={20}
+                    placeholder="标题，如：第一次见面"
+                    aria-label={`第 ${index + 1} 条档案标题`}
+                    onChange={(event) => updateFactItem(item.id, { label: event.target.value })}
+                  />
+                  <input
+                    className={inputClass}
+                    value={item.value}
+                    maxLength={80}
+                    placeholder="内容，如：2021.05.20 朋友的生日会"
+                    aria-label={`第 ${index + 1} 条档案内容`}
+                    onChange={(event) => updateFactItem(item.id, { value: event.target.value })}
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      patchConfig({ facts: config.facts.filter((entry) => entry.id !== item.id) })
+                    }
+                    className="text-muted flex items-center justify-center rounded-xl px-2 text-[11px] underline"
+                  >
+                    删除
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="border-line rounded-2xl border bg-white p-5">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-ink text-sm font-medium">一起完成的事 · 心愿清单</h2>
+            <p className="text-muted mt-1 text-[11px]">
+              最多 20 个心愿；勾选「已实现」会在模板里变成完成状态，展示在「写给你」之前。
+            </p>
+          </div>
+
+          <button type="button" onClick={addWishItem} className={secondaryButtonClass}>
+            <Plus aria-hidden className="h-4 w-4" />
+            添加心愿
+          </button>
+        </div>
+
+        {config.wishes.length === 0 ? (
+          <p className="bg-paper-deep/40 text-muted mt-4 rounded-xl px-4 py-3 text-xs">
+            还没有心愿。写下想一起做的事，模板会多出一个「心愿清单」章节。
+          </p>
+        ) : (
+          <ul className="mt-4 space-y-2.5">
+            {config.wishes.map((item, index) => (
+              <li key={item.id} className="border-line rounded-xl border p-3">
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={item.done}
+                    aria-label={`第 ${index + 1} 个心愿是否已实现`}
+                    onClick={() => updateWishItem(item.id, { done: !item.done })}
+                    className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border transition-colors ${
+                      item.done
+                        ? "border-rose bg-rose text-white"
+                        : "border-line text-transparent hover:border-rose/50"
+                    }`}
+                  >
+                    <Check aria-hidden className="h-3.5 w-3.5" />
+                  </button>
+                  <input
+                    className={inputClass}
+                    value={item.text}
+                    maxLength={80}
+                    placeholder="心愿，如：一起去看一次极光"
+                    aria-label={`第 ${index + 1} 个心愿内容`}
+                    onChange={(event) => updateWishItem(item.id, { text: event.target.value })}
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      patchConfig({ wishes: config.wishes.filter((entry) => entry.id !== item.id) })
+                    }
+                    className="text-muted shrink-0 rounded-xl px-2 text-[11px] underline"
+                  >
+                    删除
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
       {message ? (
         <p
           role={message.type === "error" ? "alert" : "status"}
@@ -574,6 +819,8 @@ export function PageConfigForm({ page }: { page: PageDetail }) {
           </button>
         </div>
       </div>
+
+      <Toast toast={toast} />
     </form>
   );
 }

@@ -23,8 +23,10 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="zh-CN">
-      <body className="bg-paper text-ink min-h-dvh antialiased">{children}</body>
+    <html lang="zh-CN" suppressHydrationWarning>
+      <body className="bg-paper text-ink min-h-dvh antialiased" suppressHydrationWarning>
+        {children}
+      </body>
     </html>
   );
 }

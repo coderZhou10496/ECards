@@ -9,6 +9,7 @@ import { formatCents } from "@/lib/money";
 import { formatDateTime } from "@/lib/format";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { MaterialBadge } from "@/components/ui/material-badge";
+import { MaterialCollectionBadge } from "@/components/ui/material-collection-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PaginationNav } from "@/components/ui/pagination-nav";
 import {
@@ -46,7 +47,9 @@ export default async function OrdersPage({
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-ink font-serif text-xl">订单</h1>
-          <p className="text-muted mt-1 text-xs">状态流转由服务端状态机校验，变更会写入操作日志</p>
+          <p className="text-muted mt-1 text-xs">
+            客户提交资料自动进入制作中，网页发布后自动进入待交付
+          </p>
         </div>
         <Link href="/admin/orders/new" className={primaryButtonClass}>
           <Plus aria-hidden className="h-4 w-4" />
@@ -118,6 +121,7 @@ export default async function OrdersPage({
                 <tr>
                   <th className={thClass}>订单号</th>
                   <th className={thClass}>客户</th>
+                  <th className={thClass}>模板</th>
                   <th className={thClass}>状态</th>
                   <th className={thClass}>金额</th>
                   <th className={thClass}>素材</th>
@@ -151,11 +155,25 @@ export default async function OrdersPage({
                       </Link>
                     </td>
                     <td className={tdClass}>
+                      {order.template ? (
+                        <span className="text-ink-soft text-xs">
+                          {order.template.name}
+                        </span>
+                      ) : (
+                        <span className="text-muted/70 text-xs">未选择</span>
+                      )}
+                    </td>
+                    <td className={tdClass}>
                       <StatusBadge kind="order" status={order.status} />
                     </td>
                     <td className={tdClass}>{formatCents(order.amountCents)}</td>
                     <td className={tdClass}>
-                      <MaterialBadge material={order.material} />
+                      <div className="flex flex-col items-start gap-1.5">
+                        <MaterialBadge material={order.material} />
+                        {order.materialCollectionState ? (
+                          <MaterialCollectionBadge state={order.materialCollectionState} />
+                        ) : null}
+                      </div>
                     </td>
                     <td className={tdClass}>
                       {order.page ? (

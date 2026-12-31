@@ -22,6 +22,16 @@ export function adminUrl(path = "/admin"): string {
   return join(serverEnv().ADMIN_URL, path);
 }
 
+/** 展示域公开地址（模板示例页等），例如 https://love.shiyuweb.cn/templates/love-v1 */
+export function loveUrl(path: string): string {
+  return join(serverEnv().LOVE_URL, path);
+}
+
+/** 客户资料收集链接：始终使用展示域 LOVE_URL，不接受请求 Host */
+export function materialCollectionUrl(token: string): string {
+  return loveUrl(`/collect/${encodeURIComponent(token)}`);
+}
+
 /** 品牌官网地址 */
 export function siteUrl(path = "/"): string {
   return join(serverEnv().SITE_URL, path);

@@ -2,21 +2,23 @@ import type { OrderStatus } from "@/server/db/generated/enums";
 import { Errors } from "@/server/utils/errors";
 
 /**
- * 订单状态机（规范 3.6）。
+ * 订单状态机（5 态精简流程）。
  * 所有跳转必须经过这里判定，禁止在 service 或页面里手写 if 判断状态。
+ *
+ * 主流程：待处理 → 制作中 → 待交付 → 已完成
+ * 已取消为终态；待交付可退回制作中，已完成可重新进入制作中处理售后返工。
  */
 export const ORDER_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
-  // 素材是否齐全不再占用状态：待处理确认后直接进入制作中，缺素材用派生标记提示
+  // 新订单待确认；客户提交资料后也会自动进入制作中
   PENDING: ["PRODUCING", "CANCELLED"],
-  PRODUCING: ["REVIEWING", "CANCELLED"],
-  // 客户提了修改意见时允许退回制作中
-  REVIEWING: ["TO_DELIVER", "PRODUCING", "CANCELLED"],
-  TO_DELIVER: ["COMPLETED", "REVIEWING", "CANCELLED"],
-  // 已完成只允许进入售后
-  COMPLETED: ["AFTER_SALES"],
+  // 制作中；网页发布后会自动进入待交付
+  PRODUCING: ["TO_DELIVER", "CANCELLED"],
+  // 客户提出修改意见时可退回制作中
+  TO_DELIVER: ["COMPLETED", "PRODUCING", "CANCELLED"],
+  // 已完成后如需售后返工，可重新进入制作中
+  COMPLETED: ["PRODUCING"],
   // 已取消是终态，不允许恢复，避免状态与金额、退款记录脱节
   CANCELLED: [],
-  AFTER_SALES: ["COMPLETED"],
 };
 
 /** 终态：用于界面提示「该订单已结束」 */
@@ -69,4 +71,24 @@ export function buildStatusPatch(
   const field = ORDER_STATUS_TIMESTAMP[to];
   if (!field || existing[field]) return { status: to };
   return { status: to, [field]: now } as OrderStatusPatch;
+}
+
+/**
+ * 自动流转规则：客户提交资料后，待处理订单自动进入制作中。
+ * 其他状态不变，避免客户重复提交把已进入待交付/已完成的订单拉回制作中。
+ */
+export function autoOrderStatusAfterMaterialSubmitted(
+  from: OrderStatus,
+): "PRODUCING" | null {
+  return from === "PENDING" ? "PRODUCING" : null;
+}
+
+/**
+ * 自动流转规则：网页发布后，待处理 / 制作中订单自动进入待交付。
+ * 已处于待交付、已完成或已取消的订单不自动变更。
+ */
+export function autoOrderStatusAfterPagePublished(
+  from: OrderStatus,
+): "TO_DELIVER" | null {
+  return from === "PENDING" || from === "PRODUCING" ? "TO_DELIVER" : null;
 }

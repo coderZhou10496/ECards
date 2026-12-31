@@ -98,7 +98,7 @@ describe("停用客户", () => {
     await expect(
       orderService.createOrder(
         owner,
-        { customerId, amountCents: 19900, packageDays: 30, title: "停用客户订单" },
+        { customerId, templateCode: "love-v1", amountCents: 19900, title: "停用客户订单" },
         meta,
         `archive-${runId}`,
       ),
@@ -120,7 +120,7 @@ describe("停用客户", () => {
 
     const created = await orderService.createOrder(
       owner,
-      { customerId, amountCents: 19900, packageDays: 30, title: "恢复后订单" },
+      { customerId, templateCode: "love-v1", amountCents: 19900, title: "恢复后订单" },
       meta,
       `archive-restore-${runId}`,
     );

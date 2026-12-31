@@ -1,6 +1,19 @@
 import "server-only";
 import type { PageCreateInput, PageUpdateInput } from "@/lib/validators/page.schema";
 import {
+  isMaterialFormKey,
+  resolveMaterialFormKey,
+  type MaterialSubmissionData,
+} from "@/lib/material-forms";
+import { parseStoredMaterialSubmission } from "@/lib/validators/material.schema";
+import { getWebTemplateOption } from "@/lib/web-templates";
+import {
+  buildGeneratedTemplateConfig,
+  defaultGeneratedPageTitle,
+  type GeneratorPhoto,
+} from "@/lib/generated-template-config";
+import { anniversaryTargetForOrder } from "@/lib/anniversary-target";
+import {
   nextPageStatus,
   PAGE_ACTION_LABELS,
   PAGE_ACTION_PERMISSIONS,
@@ -9,13 +22,19 @@ import {
 import { PAGE_STATUS_LABELS } from "@/lib/constants";
 import {
   initialLoveConfig,
+  isGeneratedTemplateCode,
   isSupportedTemplate,
   referencedAssetIds,
   validatePageConfig,
+  type GeneratedTemplateCode,
 } from "@/lib/validators/page-config.schema";
 import type { AuthContext } from "@/server/auth/guard";
 import { prisma } from "@/server/db";
 import type { Prisma } from "@/server/db";
+import {
+  autoOrderStatusAfterPagePublished,
+  buildStatusPatch,
+} from "@/server/domain/order-status";
 import { addDays, parseDateOnly, startOfDayInZone } from "@/server/utils/datetime";
 import { mapAsset, mapCustomer, mapPageListItem } from "@/server/mappers/business";
 import { assertPermission } from "@/server/policies/roles";
@@ -92,6 +111,7 @@ export async function getPageDetail(id: string): Promise<PageDetail> {
     where: { id, deletedAt: null },
     select: {
       ...pageListSelect,
+      orderId: true,
       config: true,
       configVersion: true,
       effectiveFrom: true,
@@ -109,25 +129,31 @@ export async function getPageDetail(id: string): Promise<PageDetail> {
           updatedAt: true,
         },
       },
-      assets: {
-        where: { deletedAt: null },
-        select: {
-          id: true,
-          kind: true,
-          mimeType: true,
-          sizeBytes: true,
-          width: true,
-          height: true,
-          altText: true,
-          sortOrder: true,
-          createdAt: true,
-        },
-        orderBy: [{ kind: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }],
-      },
     },
   });
 
   if (!row) throw Errors.notFound("网页不存在或已删除");
+
+  // 页面素材 = 商家为该网页上传的素材 + 客户通过资料收集上传到同一订单的照片
+  const assets = await prisma.asset.findMany({
+    where: {
+      deletedAt: null,
+      OR: [{ pageId: row.id }, { orderId: row.orderId, pageId: null }],
+    },
+    select: {
+      id: true,
+      kind: true,
+      objectKey: true,
+      mimeType: true,
+      sizeBytes: true,
+      width: true,
+      height: true,
+      altText: true,
+      sortOrder: true,
+      createdAt: true,
+    },
+    orderBy: [{ kind: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }],
+  });
 
   return {
     ...mapPageListItem(row),
@@ -137,7 +163,7 @@ export async function getPageDetail(id: string): Promise<PageDetail> {
     publishedAt: row.publishedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
     customer: mapCustomer(row.customer),
-    assets: row.assets.map(mapAsset),
+    assets: assets.map(mapAsset),
   };
 }
 
@@ -154,22 +180,98 @@ export async function createPage(
 ): Promise<PageDetail> {
   assertPermission(context.admin.role, "page:write");
 
-  if (!isSupportedTemplate(input.templateCode)) {
-    throw Errors.validation([
-      { path: "templateCode", message: "该模板暂不支持，MVP 仅开放恋爱纪念日模板" },
-    ]);
-  }
-
   const order = await prisma.order.findUnique({
     where: { id: input.orderId },
-    select: { id: true, customerId: true, status: true, page: { select: { id: true } } },
+    select: {
+      id: true,
+      customerId: true,
+      status: true,
+      templateCode: true,
+      formKey: true,
+      anniversaryUnit: true,
+      anniversaryValue: true,
+      page: { select: { id: true } },
+      materialCollection: {
+        select: { formKey: true, submittedAt: true, data: true },
+      },
+      assets: {
+        where: { pageId: null, kind: "IMAGE", deletedAt: null },
+        select: { id: true, width: true, height: true },
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      },
+    },
   });
   if (!order) throw Errors.validation([{ path: "orderId", message: "订单不存在" }]);
   if (order.page) throw Errors.conflict("该订单已创建网页，一个订单只能生成一个网页");
   if (order.status === "CANCELLED") throw Errors.invalidTransition("已取消的订单不能创建网页");
 
+  const templateCode = input.templateCode ?? order.templateCode ?? undefined;
+  if (!templateCode) {
+    throw Errors.validation([{ path: "templateCode", message: "请先为订单选择网页模板" }]);
+  }
+  if (order.templateCode && input.templateCode && input.templateCode !== order.templateCode) {
+    throw Errors.validation([
+      { path: "templateCode", message: "创建网页需使用订单已选择的网页模板" },
+    ]);
+  }
+  if (!isSupportedTemplate(templateCode)) {
+    throw Errors.validation([{ path: "templateCode", message: "该模板暂不支持创建网页" }]);
+  }
+
+  const orderTemplate = getWebTemplateOption(templateCode);
+  if (orderTemplate && !orderTemplate.supportsPageCreation) {
+    throw Errors.validation(
+      [{ path: "orderId", message: "该订单的网页模板暂不支持在后台创建网页" }],
+      `该订单选择的模板「${orderTemplate.name}」暂未接入后台网页配置编辑器`,
+    );
+  }
+
+  const generated = isGeneratedTemplateCode(templateCode);
+  const orderFormKey = order.formKey ?? orderTemplate?.formKey ?? null;
+  const anniversaryTarget = anniversaryTargetForOrder(
+    orderFormKey,
+    order.anniversaryUnit,
+    order.anniversaryValue,
+  );
+  let materialData: MaterialSubmissionData | null = null;
+  const generatorPhotos: GeneratorPhoto[] = order.assets.map((asset) => ({
+    id: asset.id,
+    width: asset.width,
+    height: asset.height,
+  }));
+
+  if (generated) {
+    const collection = order.materialCollection;
+    if (!collection?.submittedAt || !collection.data) {
+      throw Errors.validation(
+        [{ path: "orderId", message: "客户尚未提交资料，暂时不能自动生成网页" }],
+        "请先把资料收集链接发给客户，客户提交资料后再创建网页",
+      );
+    }
+    const formKey =
+      order.formKey ?? orderTemplate?.formKey ?? resolveMaterialFormKey(collection.formKey);
+    const parsed = parseStoredMaterialSubmission(
+      isMaterialFormKey(formKey) ? formKey : "LOVE",
+      collection.data,
+    );
+    if (!parsed) {
+      throw Errors.validation(
+        [{ path: "orderId", message: "客户资料格式异常，请打开订单详情核对后重试" }],
+        "客户资料格式异常，无法自动生成网页配置",
+      );
+    }
+    materialData = parsed;
+  } else {
+    if (!input.partnerA || !input.partnerB || !input.startDate) {
+      throw Errors.validation(
+        [{ path: "partnerA", message: "请填写第一位称呼、第二位称呼与起始日期" }],
+        "旧版模板需要填写双方称呼与起始日期",
+      );
+    }
+  }
+
   const template = await prisma.template.findUnique({
-    where: { code: input.templateCode },
+    where: { code: templateCode },
     select: { id: true, code: true, status: true, latestVersion: true },
   });
   if (!template) throw Errors.validation([{ path: "templateCode", message: "模板不存在" }]);
@@ -182,11 +284,8 @@ export async function createPage(
   });
   if (!version) throw Errors.internal("模板版本数据缺失，请检查种子数据");
 
-  const config = initialLoveConfig(input.partnerA, input.partnerB, input.startDate);
   const expireAt = computeExpireAt(input);
   const now = new Date();
-
-  // 生效日期：留空立即生效；可以排到未来，但必须早于到期时间，否则网页永远没有可访问窗口
   const effectiveFrom = input.effectiveFrom
     ? startOfDayInZone(parseDateOnly(input.effectiveFrom))
     : now;
@@ -194,20 +293,40 @@ export async function createPage(
     throw Errors.validation([{ path: "effectiveFrom", message: "生效日期必须早于到期时间" }]);
   }
 
+  const title = input.title?.trim() || (materialData ? defaultGeneratedPageTitle(materialData) : "专属网页");
+
   for (let attempt = 0; attempt < SLUG_RETRY; attempt += 1) {
     const slug = generateSlug();
+    let config: unknown;
+    if (generated && materialData) {
+      config = buildGeneratedTemplateConfig({
+        templateCode: templateCode as GeneratedTemplateCode,
+        slug,
+        data: materialData,
+        photos: generatorPhotos,
+        anniversaryTarget,
+      });
+      const checked = validatePageConfig(templateCode, config);
+      if (!checked.success) {
+        throw Errors.internal(`自动生成的页面配置未通过校验：${checked.message}`);
+      }
+      config = checked.data;
+    } else {
+      config = initialLoveConfig(input.partnerA!, input.partnerB!, input.startDate!);
+    }
+
     try {
       const page = await prisma.$transaction(async (tx) => {
         const created = await tx.customPage.create({
           data: {
             slug,
-            title: input.title,
+            title,
             orderId: order.id,
             customerId: order.customerId,
             templateId: template.id,
             templateVersionId: version.id,
             configVersion: 1,
-            config: config as unknown as Prisma.InputJsonValue,
+            config: config as Prisma.InputJsonValue,
             status: "DRAFT",
             effectiveFrom,
             expireAt,
@@ -215,6 +334,14 @@ export async function createPage(
           },
           select: { id: true },
         });
+
+        const nextFormKey = orderTemplate?.formKey ?? order.formKey ?? "LOVE";
+        if (order.templateCode !== template.code || order.formKey !== nextFormKey) {
+          await tx.order.update({
+            where: { id: order.id },
+            data: { templateCode: template.code, formKey: nextFormKey },
+          });
+        }
 
         await writeAudit(
           {
@@ -229,6 +356,8 @@ export async function createPage(
               orderId: order.id,
               templateCode: template.code,
               templateVersion: template.latestVersion,
+              generatedFromMaterial: generated,
+              previousOrderTemplateCode: order.templateCode,
             },
           },
           tx,
@@ -268,8 +397,10 @@ export async function updatePage(
     where: { id, deletedAt: null },
     select: {
       id: true,
+      orderId: true,
       title: true,
       config: true,
+      effectiveFrom: true,
       expireAt: true,
       template: { select: { code: true } },
     },
@@ -279,6 +410,7 @@ export async function updatePage(
   const changedFields: string[] = [];
   let nextConfig: unknown | undefined;
   let nextEffectiveFrom: Date | undefined;
+  let nextExpireAt: Date | undefined;
 
   if (input.title !== undefined && input.title !== page.title) {
     changedFields.push("title");
@@ -295,7 +427,11 @@ export async function updatePage(
     const assetIds = referencedAssetIds(result.data);
     if (assetIds.length > 0) {
       const assets = await prisma.asset.findMany({
-        where: { id: { in: assetIds }, pageId: page.id, deletedAt: null },
+        where: {
+          id: { in: assetIds },
+          deletedAt: null,
+          OR: [{ pageId: page.id }, { orderId: page.orderId, pageId: null }],
+        },
         select: { id: true },
       });
       if (assets.length !== assetIds.length) {
@@ -306,12 +442,32 @@ export async function updatePage(
     }
   }
 
+  if (input.expireAt !== undefined) {
+    nextExpireAt = computeExpireAt({ expireAt: input.expireAt });
+    if (nextExpireAt.getTime() <= Date.now()) {
+      throw Errors.validation([{ path: "expireAt", message: "到期日期必须晚于当前时间" }]);
+    }
+    if (nextExpireAt.getTime() !== page.expireAt.getTime()) {
+      changedFields.push("expireAt");
+    }
+  }
+
   if (input.effectiveFrom !== undefined) {
     nextEffectiveFrom = startOfDayInZone(parseDateOnly(input.effectiveFrom));
-    if (nextEffectiveFrom.getTime() >= page.expireAt.getTime()) {
+    const effectiveExpireAt = nextExpireAt ?? page.expireAt;
+    if (nextEffectiveFrom.getTime() >= effectiveExpireAt.getTime()) {
       throw Errors.validation([{ path: "effectiveFrom", message: "生效日期必须早于到期时间" }]);
     }
     changedFields.push("effectiveFrom");
+  }
+
+  if (nextExpireAt && page.effectiveFrom) {
+    const effectiveFrom =
+      nextEffectiveFrom ??
+      (page.effectiveFrom.getTime() > 0 ? page.effectiveFrom : null);
+    if (effectiveFrom && effectiveFrom.getTime() >= nextExpireAt.getTime()) {
+      throw Errors.validation([{ path: "expireAt", message: "到期日期必须晚于生效日期" }]);
+    }
   }
 
   if (changedFields.length === 0) throw Errors.validation(undefined, "内容没有变化");
@@ -325,6 +481,7 @@ export async function updatePage(
           ? { config: nextConfig as Prisma.InputJsonValue, configVersion: 1 }
           : {}),
         ...(nextEffectiveFrom !== undefined ? { effectiveFrom: nextEffectiveFrom } : {}),
+        ...(nextExpireAt !== undefined ? { expireAt: nextExpireAt } : {}),
       },
     });
 
@@ -350,6 +507,112 @@ export async function updatePage(
     const removed = [...before].filter((assetId) => !after.has(assetId));
     await purgeAssets(removed, "config-removed");
   }
+
+  return getPageDetail(id);
+}
+
+/**
+ * 从订单已提交的客户资料重新生成页面配置（保留当前 slug 与标题、有效期、状态）。
+ * 适合客户补充/修改资料后，一键刷新页面内容。
+ */
+export async function regeneratePageFromMaterial(
+  context: AuthContext,
+  id: string,
+  meta: RequestMeta,
+): Promise<PageDetail> {
+  assertPermission(context.admin.role, "page:write");
+
+  const page = await prisma.customPage.findFirst({
+    where: { id, deletedAt: null },
+    select: {
+      id: true,
+      slug: true,
+      orderId: true,
+      template: { select: { code: true } },
+      order: {
+        select: {
+          formKey: true,
+          templateCode: true,
+          anniversaryUnit: true,
+          anniversaryValue: true,
+          materialCollection: { select: { formKey: true, submittedAt: true, data: true } },
+          assets: {
+            where: { pageId: null, kind: "IMAGE", deletedAt: null },
+            select: { id: true, width: true, height: true },
+            orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+          },
+        },
+      },
+    },
+  });
+  if (!page) throw Errors.notFound("网页不存在或已删除");
+
+  const templateCode = page.template.code;
+  if (!isGeneratedTemplateCode(templateCode)) {
+    throw Errors.validation([
+      { path: "templateCode", message: "该模板不支持从客户资料自动生成，请使用旧版配置编辑器" },
+    ]);
+  }
+  const collection = page.order.materialCollection;
+  if (!collection?.submittedAt || !collection.data) {
+    throw Errors.validation(
+      [{ path: "orderId", message: "客户尚未提交资料，无法重新生成" }],
+      "客户尚未提交资料，无法重新生成网页配置",
+    );
+  }
+  const orderTemplate = getWebTemplateOption(templateCode);
+  const formKey =
+    page.order.formKey ?? orderTemplate?.formKey ?? resolveMaterialFormKey(collection.formKey);
+  const parsed = parseStoredMaterialSubmission(
+    isMaterialFormKey(formKey) ? formKey : "LOVE",
+    collection.data,
+  );
+  if (!parsed) {
+    throw Errors.validation(
+      [{ path: "orderId", message: "客户资料格式异常，请打开订单详情核对" }],
+      "客户资料格式异常，无法自动生成网页配置",
+    );
+  }
+
+  const config = buildGeneratedTemplateConfig({
+    templateCode,
+    slug: page.slug,
+    data: parsed,
+    photos: page.order.assets.map((asset) => ({
+      id: asset.id,
+      width: asset.width,
+      height: asset.height,
+    })),
+    anniversaryTarget: anniversaryTargetForOrder(
+      formKey,
+      page.order.anniversaryUnit,
+      page.order.anniversaryValue,
+    ),
+  });
+  const checked = validatePageConfig(templateCode, config);
+  if (!checked.success) {
+    throw Errors.internal(`自动生成的页面配置未通过校验：${checked.message}`);
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.customPage.update({
+      where: { id },
+      data: { config: checked.data as Prisma.InputJsonValue, configVersion: 1 },
+    });
+    await writeAudit(
+      {
+        actorId: context.admin.id,
+        actorName: context.admin.username,
+        action: AUDIT_ACTIONS.PAGE_CONFIG_UPDATED,
+        targetType: "PAGE",
+        targetId: id,
+        ip: meta.ip,
+        userAgent: meta.userAgent,
+        metadata: { changedFields: "config", regeneratedFromMaterial: true },
+      },
+      tx,
+    );
+  });
 
   return getPageDetail(id);
 }
@@ -385,6 +648,16 @@ export async function transitionPageStatus(
       expireAt: true,
       config: true,
       template: { select: { code: true } },
+      order: {
+        select: {
+          id: true,
+          status: true,
+          confirmedAt: true,
+          deliveredAt: true,
+          completedAt: true,
+          cancelledAt: true,
+        },
+      },
     },
   });
   if (!page) throw Errors.notFound("网页不存在或已删除");
@@ -444,6 +717,39 @@ export async function transitionPageStatus(
       },
       tx,
     );
+
+    // 自动流转：网页首次发布后，待处理 / 制作中订单进入待交付
+    if (input.action === "publish") {
+      const autoStatus = autoOrderStatusAfterPagePublished(page.order.status);
+      if (autoStatus) {
+        const statusPatch = buildStatusPatch(autoStatus, now, page.order);
+        const transitioned = await tx.order.updateMany({
+          where: { id: page.order.id, status: page.order.status },
+          data: statusPatch,
+        });
+        if (transitioned.count > 0) {
+          await writeAudit(
+            {
+              actorId: context.admin.id,
+              actorName: context.admin.username,
+              action: AUDIT_ACTIONS.ORDER_STATUS_CHANGED,
+              targetType: "ORDER",
+              targetId: page.order.id,
+              ip: meta.ip,
+              userAgent: meta.userAgent,
+              metadata: {
+                from: page.order.status,
+                to: autoStatus,
+                auto: true,
+                reason: "网页已发布",
+                pageId: id,
+              },
+            },
+            tx,
+          );
+        }
+      }
+    }
   });
 
   return getPageDetail(id);

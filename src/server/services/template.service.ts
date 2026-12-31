@@ -7,6 +7,7 @@ import { AUDIT_ACTIONS, writeAudit } from "@/server/services/audit.service";
 import { Errors } from "@/server/utils/errors";
 import type { RequestMeta } from "@/server/utils/request";
 import type { TemplateDto } from "@/types/api";
+import { RETIRED_LOVE_TEMPLATE_CODES } from "@/lib/love-templates";
 
 const templateSelect = {
   id: true,
@@ -14,6 +15,7 @@ const templateSelect = {
   name: true,
   theme: true,
   description: true,
+  previewKey: true,
   status: true,
   latestVersion: true,
   versions: {
@@ -29,6 +31,7 @@ type TemplateRow = {
   name: string;
   theme: string;
   description: string | null;
+  previewKey: string | null;
   status: TemplateStatus;
   latestVersion: number;
   versions: { id: string; version: number; changelog: string | null; publishedAt: Date }[];
@@ -42,6 +45,7 @@ function mapTemplate(row: TemplateRow): TemplateDto {
     name: row.name,
     theme: row.theme,
     description: row.description,
+    previewKey: row.previewKey,
     status: row.status,
     latestVersion: row.latestVersion,
     versions: row.versions.map((version) => ({
@@ -59,7 +63,10 @@ export async function listTemplates(): Promise<TemplateDto[]> {
     select: templateSelect,
     orderBy: [{ theme: "asc" }, { createdAt: "asc" }],
   });
-  return rows.map(mapTemplate);
+  // 已下线的旧版恋爱纪念日模板不再出现在模板管理与可选列表中；历史网页绑定关系仍保留在数据库
+  return rows
+    .filter((row) => !RETIRED_LOVE_TEMPLATE_CODES.includes(row.code))
+    .map(mapTemplate);
 }
 
 export async function getTemplateByCode(code: string): Promise<TemplateDto | null> {

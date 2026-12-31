@@ -2,9 +2,11 @@ import "server-only";
 import { assetContentUrl } from "@/lib/assets";
 import { decidePageAccess } from "@/lib/page-access";
 import {
-  loveConfigSchema,
+  CONFIG_SCHEMAS,
+  isSupportedTemplate,
   referencedAssetIds,
   type LoveConfig,
+  type SupportedTemplateCode,
 } from "@/lib/validators/page-config.schema";
 import { prisma } from "@/server/db";
 import { Errors } from "@/server/utils/errors";
@@ -26,7 +28,10 @@ export type LovePageData = {
   title: string;
   status: PageStatusKey;
   expireAtIso: string;
+  /** 兼容旧渲染组件：新版模板配置按模板渲染时再按具体类型读取 */
   config: LoveConfig;
+  /** 页面使用的模板编码，决定展示端采用哪套版式 */
+  templateCode: SupportedTemplateCode;
   /** 素材 ID → 可访问 URL；仅包含当前页面真正引用到的素材 */
   assetUrls: Record<string, string>;
   preview: boolean;
@@ -47,8 +52,9 @@ const pageSelect = {
   expireAt: true,
   deletedAt: true,
   config: true,
+  orderId: true,
   template: { select: { code: true, status: true } },
-  assets: { select: { id: true, kind: true, deletedAt: true } },
+  order: { select: { status: true } },
 } as const;
 
 type PageRow = {
@@ -60,9 +66,12 @@ type PageRow = {
   expireAt: Date;
   deletedAt: Date | null;
   config: unknown;
+  orderId: string;
   template: { code: string; status: "ACTIVE" | "INACTIVE" };
-  assets: { id: string; kind: "IMAGE" | "AUDIO"; deletedAt: Date | null }[];
+  order: { status: string };
 };
+
+type PageAssetRow = { id: string; kind: "IMAGE" | "AUDIO"; deletedAt: Date | null };
 
 async function findPage(slug: string): Promise<PageRow | null> {
   // 形态不合法直接返回，避免无意义的数据库探测
@@ -74,15 +83,32 @@ async function findPage(slug: string): Promise<PageRow | null> {
   }) as Promise<PageRow | null>;
 }
 
+/** 新版模板配置中的图片地址保存为公开素材地址；管理员预览时改成受控后台地址 */
+function rewritePreviewAssetUrls(value: unknown, slug: string): unknown {
+  if (typeof value === "string") {
+    return value.replace(
+      new RegExp(`/api/public/love/${slug}/assets/([a-z0-9]+)`, "g"),
+      "/api/admin/assets/$1/content",
+    );
+  }
+  if (Array.isArray(value)) return value.map((item) => rewritePreviewAssetUrls(item, slug));
+  if (value && typeof value === "object") {
+    const result: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+      result[key] = rewritePreviewAssetUrls(item, slug);
+    }
+    return result;
+  }
+  return value;
+}
+
 function buildAssetUrls(
   slug: string,
   config: LoveConfig,
-  row: PageRow,
+  assets: PageAssetRow[],
   preview: boolean,
 ): Record<string, string> {
-  const usable = new Set(
-    row.assets.filter((asset) => asset.deletedAt === null).map((asset) => asset.id),
-  );
+  const usable = new Set(assets.filter((asset) => asset.deletedAt === null).map((asset) => asset.id));
 
   const urls: Record<string, string> = {};
   for (const assetId of referencedAssetIds(config)) {
@@ -107,6 +133,8 @@ export async function loadLovePage(
   const row = await findPage(slug);
 
   if (!row || row.deletedAt) return { kind: "unavailable" };
+  // 防御：订单已取消时页面一律不可用（即使历史数据里页面状态还没归档）
+  if (row.order.status === "CANCELLED") return { kind: "unavailable" };
 
   const access = decidePageAccess({
     status: row.status,
@@ -122,11 +150,26 @@ export async function loadLovePage(
     return { kind: "notYet", effectiveFromIso: row.effectiveFrom.toISOString() };
   }
 
-  // MVP 只实现了 love-v1，其他主题或配置结构损坏一律按不可用处理，避免把半成品放给客户
-  if (row.template.code !== LOVE_TEMPLATE) return { kind: "unavailable" };
+  // 仅开放已登记配置校验器的模板；其他主题或配置结构损坏一律按不可用处理，避免把半成品放给客户
+  if (!isSupportedTemplate(row.template.code)) return { kind: "unavailable" };
 
-  const parsed = loveConfigSchema.safeParse(row.config);
+  const schema = CONFIG_SCHEMAS[row.template.code];
+  const parsed = schema.safeParse(row.config);
   if (!parsed.success) return { kind: "unavailable" };
+
+  // 页面自有素材 + 客户通过资料收集上传到本订单的素材，统一作为可引用素材池
+  const assets = await prisma.asset.findMany({
+    where: {
+      deletedAt: null,
+      OR: [{ pageId: row.id }, { orderId: row.orderId, pageId: null }],
+    },
+    select: { id: true, kind: true, deletedAt: true },
+  });
+
+  const parsedConfig = parsed.data as unknown as LoveConfig;
+  const config = preview
+    ? (rewritePreviewAssetUrls(parsedConfig, row.slug) as unknown as LoveConfig)
+    : parsedConfig;
 
   return {
     kind: "ok",
@@ -135,8 +178,9 @@ export async function loadLovePage(
       title: row.title,
       status: row.status,
       expireAtIso: row.expireAt.toISOString(),
-      config: parsed.data,
-      assetUrls: buildAssetUrls(row.slug, parsed.data, row, preview),
+      config,
+      templateCode: row.template.code,
+      assetUrls: buildAssetUrls(row.slug, parsedConfig, assets, preview),
       preview,
     },
   };
@@ -152,20 +196,25 @@ export async function loadPublicAsset(
 ): Promise<{ id: string; mimeType: string }> {
   const row = await findPage(slug);
   if (!row || row.deletedAt) throw Errors.notFound("文件不存在");
+  if (row.order.status === "CANCELLED") throw Errors.notFound("文件不存在");
 
   const access = decidePageAccess({ status: row.status, expireAt: row.expireAt, now: new Date() });
   if (access !== "ok") throw Errors.notFound("文件不存在");
-  if (row.template.code !== LOVE_TEMPLATE) throw Errors.notFound("文件不存在");
+  if (!isSupportedTemplate(row.template.code)) throw Errors.notFound("文件不存在");
 
-  const parsed = loveConfigSchema.safeParse(row.config);
+  const schema = CONFIG_SCHEMAS[row.template.code];
+  const parsed = schema.safeParse(row.config);
   if (!parsed.success) throw Errors.notFound("文件不存在");
 
   const referenced = referencedAssetIds(parsed.data).includes(assetId);
-  const asset = row.assets.find((item) => item.id === assetId && item.deletedAt === null);
-  if (!referenced || !asset) throw Errors.notFound("文件不存在");
+  if (!referenced) throw Errors.notFound("文件不存在");
 
-  const detail = await prisma.asset.findUnique({
-    where: { id: asset.id },
+  const detail = await prisma.asset.findFirst({
+    where: {
+      id: assetId,
+      deletedAt: null,
+      OR: [{ pageId: row.id }, { orderId: row.orderId, pageId: null }],
+    },
     select: { id: true, mimeType: true },
   });
   if (!detail) throw Errors.notFound("文件不存在");

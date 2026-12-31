@@ -10,11 +10,14 @@ const dateOnly = z
 export const pageCreateSchema = z
   .object({
     orderId: z.string().trim().min(1, "请选择关联订单"),
-    title: z.string().trim().min(1, "请填写网页标题").max(120),
-    templateCode: z.string().trim().min(1).default("love-v1"),
-    partnerA: z.string().trim().min(1, "请填写第一位称呼").max(20),
-    partnerB: z.string().trim().min(1, "请填写第二位称呼").max(20),
-    startDate: dateOnly,
+    /** 新版模板可自动生成默认标题；不传时由服务按客户资料生成 */
+    title: z.string().trim().min(1, "请填写网页标题").max(120).optional(),
+    /** 不传则使用订单已选模板；旧版模板兼容显式传入 */
+    templateCode: z.string().trim().min(1).max(48).optional(),
+    /** 旧版 love-v1~v3 创建网页时需要；新版模板由客户资料自动生成 */
+    partnerA: z.string().trim().min(1, "请填写第一位称呼").max(20).optional(),
+    partnerB: z.string().trim().min(1, "请填写第二位称呼").max(20).optional(),
+    startDate: dateOnly.optional(),
     /** 套餐天数（与自定义到期日二选一） */
     packageDays: z.number().int().min(1).max(3650).optional(),
     /** 自定义到期日：按当天 23:59:59 失效 */
@@ -34,10 +37,15 @@ export const pageUpdateSchema = z
     config: z.unknown().optional(),
     /** 允许调整生效日期（早于到期时间），用于「明天再开放」这类排期 */
     effectiveFrom: dateOnly.optional(),
+    /** 允许调整到期日（按当天 23:59:59 失效），用于已到期网页续期后再发布 */
+    expireAt: dateOnly.optional(),
   })
   .refine(
     (value) =>
-      value.title !== undefined || value.config !== undefined || value.effectiveFrom !== undefined,
+      value.title !== undefined ||
+      value.config !== undefined ||
+      value.effectiveFrom !== undefined ||
+      value.expireAt !== undefined,
     { message: "没有需要保存的修改" },
   );
 
