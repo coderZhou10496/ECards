@@ -371,8 +371,9 @@ function FormField({
   action?: ReactNode;
   children: ReactNode;
 }) {
+  const fieldKey = id.startsWith("collect-") ? id.slice("collect-".length) : id;
   return (
-    <div className="space-y-2">
+    <div className="space-y-2" data-field-key={fieldKey}>
       <label htmlFor={id} className="text-ink-soft block text-sm font-medium">
         {label}
         {required ? <span className="text-rose-deep ml-1">*</span> : null}
@@ -807,6 +808,73 @@ export function MaterialCollectForm({
   }
 
 
+  function scrollToFirstError(errorMap: Record<string, string | undefined>) {
+    const keys = Object.keys(errorMap).filter((key) => Boolean(errorMap[key]));
+    if (keys.length === 0) return;
+
+    window.setTimeout(() => {
+      const candidates: HTMLElement[] = [];
+      for (const key of keys) {
+        let target: HTMLElement | null = null;
+        if (key === "timeline" || key.startsWith("timeline.")) {
+          const rowMatch = key.match(/^timeline\.(\d+)/);
+          const row = rowMatch
+            ? document.querySelector<HTMLElement>(
+                `[data-timeline-index="${rowMatch[1]}"]`,
+              )
+            : document.querySelector<HTMLElement>('[data-field-key="timeline"]');
+          target = row?.querySelector<HTMLElement>("input, textarea, select") ?? row ?? null;
+        } else if (
+          key === "photoIds" ||
+          key === "coverPhotoId" ||
+          key.startsWith("photosMeta") ||
+          key.startsWith("heartbeatMomentsItems") ||
+          key.startsWith("preparationStories")
+        ) {
+          const group = key.startsWith("heartbeatMomentsItems")
+            ? "proposalMoments"
+            : key.startsWith("preparationStories")
+              ? "proposalPreparation"
+              : null;
+          const section = group
+            ? document.querySelector<HTMLElement>(`[data-photo-section="${group}"]`)
+            : null;
+          target =
+            section ??
+            document.querySelector<HTMLElement>("[data-photo-section]") ??
+            document.querySelector<HTMLElement>('[data-field-key="photoIds"]');
+        } else {
+          const field = document.querySelector<HTMLElement>(
+            `[data-field-key="${typeof CSS !== "undefined" && CSS.escape ? CSS.escape(key) : key}"]`,
+          );
+          target =
+            field?.querySelector<HTMLElement>("input, textarea, select") ??
+            field ??
+            document.getElementById(`collect-${key}`);
+        }
+        if (target) candidates.push(target);
+      }
+      if (candidates.length === 0) return;
+      candidates.sort((a, b) => {
+        if (a === b) return 0;
+        return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
+      });
+      const first = candidates[0];
+      if (!first) return;
+      const reduceMotion =
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      first.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
+      if (
+        first instanceof HTMLInputElement ||
+        first instanceof HTMLTextAreaElement ||
+        first instanceof HTMLSelectElement
+      ) {
+        first.focus({ preventScroll: true });
+      }
+    }, 60);
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (locked || uploading) return;
@@ -816,10 +884,19 @@ export function MaterialCollectForm({
       (row) => Boolean(timelinePhotoMap[row.key]) && !row.title.trim(),
     );
     if (photoRowWithoutTitle) {
-      setErrors({ timeline: "请为上传了照片的重要时刻填写事件标题" });
+      const message = "请为上传了照片的重要时刻填写事件标题";
+      setErrors({ timeline: message });
       setFormError("请先补全标红的信息");
       setSuccessText(null);
-      setToast({ type: "error", text: "请为上传了照片的重要时刻填写事件标题" });
+      setToast({ type: "error", text: message });
+      window.setTimeout(() => {
+        const input = document.querySelector<HTMLInputElement>(
+          `#timeline-${photoRowWithoutTitle.key}-title`,
+        );
+        if (!input) return;
+        input.scrollIntoView({ behavior: "smooth", block: "center" });
+        input.focus({ preventScroll: true });
+      }, 60);
       return;
     }
 
@@ -837,6 +914,7 @@ export function MaterialCollectForm({
       setFormError(validation.message);
       setSuccessText(null);
       setToast({ type: "error", text: "请先补全标红的信息" });
+      scrollToFirstError(validation.fieldErrors);
       return;
     }
 
@@ -872,7 +950,10 @@ export function MaterialCollectForm({
     } catch (cause) {
       if (cause instanceof ApiError) {
         const fieldMap = fieldErrors(cause);
-        if (Object.keys(fieldMap).length > 0) setErrors(fieldMap);
+        if (Object.keys(fieldMap).length > 0) {
+          setErrors(fieldMap);
+          scrollToFirstError(fieldMap);
+        }
         setFormError(fieldMap["photoIds"] ?? cause.message);
       } else {
         setFormError("提交失败，请稍后重试");
@@ -1120,7 +1201,11 @@ export function MaterialCollectForm({
             const rowPhotoUploading = uploadingTimelineRow === row.key;
 
             return (
-              <div key={row.key} className="border-line bg-[#fdfbf9] rounded-2xl border p-4">
+              <div
+                key={row.key}
+                data-timeline-index={activeIndex >= 0 ? activeIndex : rowIndex}
+                className="border-line bg-[#fdfbf9] rounded-2xl border p-4"
+              >
                 <div className="flex items-center justify-between gap-3">
                   <p className="text-ink text-xs font-medium">
                     重要时刻 {activeIndex >= 0 ? activeIndex + 1 : rowIndex + 1}
@@ -1528,7 +1613,10 @@ export function MaterialCollectForm({
               : "选择照片";
 
     return (
-      <div className="border-rose/20 bg-paper-deep/25 rounded-2xl border border-dashed p-4 sm:p-5">
+      <div
+        data-photo-section={photo.group}
+        className="border-rose/20 bg-paper-deep/25 rounded-2xl border border-dashed p-4 sm:p-5"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-ink-soft text-sm font-medium">
             本章节照片（{groupPhotos.length}/{photo.max}）
@@ -1629,7 +1717,10 @@ export function MaterialCollectForm({
               : "选择照片";
 
     return (
-      <div className="border-rose/20 bg-paper-deep/25 rounded-2xl border border-dashed p-4 sm:p-5">
+      <div
+        data-photo-section={photo.group}
+        className="border-rose/20 bg-paper-deep/25 rounded-2xl border border-dashed p-4 sm:p-5"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-ink-soft text-sm font-medium">
             本章节照片（{groupPhotos.length}/{photo.max}）
@@ -1837,7 +1928,7 @@ export function MaterialCollectForm({
         </div>
       </header>
 
-      <main className="mx-auto max-w-xl px-5 pt-8 pb-24">
+      <main className="mx-auto max-w-xl px-5 pt-8 pb-[calc(8.5rem+env(safe-area-inset-bottom))]">
         <div className="mb-7">
           <p className="text-rose-deep text-[11px] tracking-[0.32em]">
             SHIYU · {formKey === "PROPOSAL" ? "A CONFESSION FOR YOU" : "FOR YOUR STORY"}
@@ -1921,7 +2012,7 @@ export function MaterialCollectForm({
           </div>
         ) : null}
 
-        <form onSubmit={handleSubmit} noValidate className="space-y-5">
+        <form id="material-collect-form" onSubmit={handleSubmit} noValidate className="space-y-5">
           {definition.sections.map((section, sectionIndex) => {
             const isFirstPhotoChapter =
               Boolean(section.photo) &&
@@ -1972,32 +2063,11 @@ export function MaterialCollectForm({
             );
           })}
 
-          <div className="pt-1">
-            <button
-              type="submit"
-              disabled={locked || uploading}
-              className="bg-rose-deep hover:bg-rose inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-6 py-3.5 text-base font-medium text-white shadow-[0_14px_30px_rgba(150,80,90,0.22)] transition-colors disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {submitting ? (
-                <Loader2 aria-hidden className="h-5 w-5 animate-spin" />
-              ) : (
-                <Send aria-hidden className="h-4 w-4" />
-              )}
-              {confirmed
-                ? "资料已确认"
-                : submitting
-                  ? "正在提交…"
-                  : state === "SUBMITTED"
-                    ? "保存修改并重新提交"
-                    : "确认无误，提交资料"}
-            </button>
-
-            <div className="text-muted mt-4 flex items-start justify-center gap-2 text-xs leading-6">
-              <ShieldCheck aria-hidden className="text-rose-deep/75 mt-1 h-3.5 w-3.5 shrink-0" />
-              <p>
-                你填写的内容和照片仅用于制作你的专属网页，不会公开展示。提交后，在商家确认前都可以重新打开本链接修改。
-              </p>
-            </div>
+          <div className="text-muted flex items-start justify-center gap-2 px-1 pb-2 text-xs leading-6">
+            <ShieldCheck aria-hidden className="text-rose-deep/75 mt-1 h-3.5 w-3.5 shrink-0" />
+            <p>
+              你填写的内容和照片仅用于制作你的专属网页，不会公开展示。提交后，在商家确认前都可以重新打开本链接修改。
+            </p>
           </div>
         </form>
 
@@ -2026,6 +2096,30 @@ export function MaterialCollectForm({
           </section>
         ) : null}
       </main>
+
+      <div className="border-line/80 bg-paper/95 fixed inset-x-0 bottom-0 z-30 border-t px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
+        <div className="mx-auto max-w-xl">
+          <button
+            type="submit"
+            form="material-collect-form"
+            disabled={locked || uploading}
+            className="bg-rose-deep hover:bg-rose inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-6 py-3.5 text-base font-medium text-white shadow-[0_14px_30px_rgba(150,80,90,0.22)] transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {submitting ? (
+              <Loader2 aria-hidden className="h-5 w-5 animate-spin" />
+            ) : (
+              <Send aria-hidden className="h-4 w-4" />
+            )}
+            {confirmed
+              ? "资料已确认"
+              : submitting
+                ? "正在提交…"
+                : state === "SUBMITTED"
+                  ? "保存修改并重新提交"
+                  : "确认无误，提交资料"}
+          </button>
+        </div>
+      </div>
 
       {photoViewer ? (
         <MaterialPhotoViewer
