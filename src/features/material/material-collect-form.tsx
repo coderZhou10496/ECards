@@ -47,6 +47,11 @@ import {
 import { validateMaterialSubmission } from "@/lib/validators/material.schema";
 import { randomUuid } from "@/lib/uuid";
 import { Toast } from "@/components/ui/toast";
+import {
+  MaterialPhotoViewer,
+  PhotoZoomHint,
+  type MaterialPhotoViewerItem,
+} from "./material-photo-viewer";
 import type { PublicMaterialCollection, PublicMaterialPhoto } from "@/types/api";
 
 type TimelineDraft = {
@@ -424,6 +429,26 @@ export function MaterialCollectForm({
   const previewAudioRef = useRef<HTMLAudioElement>(null);
   const [previewPlaying, setPreviewPlaying] = useState(false);
   const [previewFailed, setPreviewFailed] = useState(false);
+  const [photoViewer, setPhotoViewer] = useState<{
+    items: MaterialPhotoViewerItem[];
+    index: number;
+  } | null>(null);
+
+  function openPhotoViewer(
+    photoList: PublicMaterialPhoto[],
+    startIndex: number,
+    altPrefix: string,
+  ) {
+    if (photoList.length === 0) return;
+    const items = photoList.map((photo, index) => ({
+      src: photo.url,
+      alt: `${altPrefix} ${index + 1}`,
+    }));
+    setPhotoViewer({
+      items,
+      index: Math.min(Math.max(startIndex, 0), items.length - 1),
+    });
+  }
 
   useEffect(() => {
     if (!toast) return;
@@ -1217,14 +1242,28 @@ export function MaterialCollectForm({
                   {rowPhoto ? (
                     <div className="mt-2.5 flex gap-3">
                       <div className="border-line bg-paper-deep relative h-24 w-24 shrink-0 overflow-hidden rounded-xl border">
-                        <Image
-                          src={rowPhoto.url}
-                          alt={`重要时刻 ${activeIndex >= 0 ? activeIndex + 1 : rowIndex + 1} 的照片`}
-                          width={160}
-                          height={160}
-                          unoptimized
-                          className="h-full w-full object-cover"
-                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openPhotoViewer(
+                              [rowPhoto],
+                              0,
+                              `重要时刻 ${activeIndex >= 0 ? activeIndex + 1 : rowIndex + 1} 的照片`,
+                            )
+                          }
+                          aria-label="全屏查看这个重要时刻的照片"
+                          className="block h-full w-full cursor-zoom-in"
+                        >
+                          <Image
+                            src={rowPhoto.url}
+                            alt={`重要时刻 ${activeIndex >= 0 ? activeIndex + 1 : rowIndex + 1} 的照片`}
+                            width={160}
+                            height={160}
+                            unoptimized
+                            className="h-full w-full object-cover"
+                          />
+                        </button>
+                        <PhotoZoomHint />
                       </div>
                       <div className="min-w-0 flex-1 space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1308,22 +1347,30 @@ export function MaterialCollectForm({
             return (
               <li key={photo.id} className="border-line overflow-hidden rounded-2xl border bg-white">
                 <div className="bg-paper-deep relative aspect-square overflow-hidden">
-                  <Image
-                    src={photo.url}
-                    alt={`已上传照片 ${index + 1}`}
-                    width={400}
-                    height={400}
-                    unoptimized
-                    className="h-full w-full object-cover"
-                  />
-                  <span className="absolute top-2 left-2 rounded-full bg-black/50 px-2 py-0.5 text-[11px] text-white">
+                  <button
+                    type="button"
+                    onClick={() => openPhotoViewer(groupPhotos, index, "已上传照片")}
+                    aria-label={`全屏查看已上传照片 ${index + 1}`}
+                    className="block h-full w-full cursor-zoom-in"
+                  >
+                    <Image
+                      src={photo.url}
+                      alt={`已上传照片 ${index + 1}`}
+                      width={400}
+                      height={400}
+                      unoptimized
+                      className="h-full w-full object-cover"
+                    />
+                  </button>
+                  <span className="pointer-events-none absolute top-2 left-2 rounded-full bg-black/50 px-2 py-0.5 text-[11px] text-white">
                     {index + 1}
                   </span>
                   {coverPhotoId === photo.id ? (
-                    <span className="bg-rose-deep absolute top-2 right-2 rounded-full px-2 py-0.5 text-[11px] text-white">
+                    <span className="bg-rose-deep pointer-events-none absolute top-2 right-2 rounded-full px-2 py-0.5 text-[11px] text-white">
                       封面
                     </span>
                   ) : null}
+                  <PhotoZoomHint />
                 </div>
                 <div className="flex items-center justify-between gap-1 p-1.5">
                   <button
@@ -1607,17 +1654,27 @@ export function MaterialCollectForm({
                   <div className="grid gap-4 sm:grid-cols-[160px_minmax(0,1fr)]">
                     <div>
                       <div className="bg-paper-deep relative aspect-square overflow-hidden rounded-xl">
-                        <Image
-                          src={item.url}
-                          alt={`${config.noun}照片 ${index + 1}`}
-                          width={400}
-                          height={400}
-                          unoptimized
-                          className="h-full w-full object-cover"
-                        />
-                        <span className="absolute top-2 left-2 rounded-full bg-black/50 px-2 py-0.5 text-[11px] text-white">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openPhotoViewer(groupPhotos, index, `${config.noun}照片`)
+                          }
+                          aria-label={`全屏查看${config.noun}照片 ${index + 1}`}
+                          className="block h-full w-full cursor-zoom-in"
+                        >
+                          <Image
+                            src={item.url}
+                            alt={`${config.noun}照片 ${index + 1}`}
+                            width={400}
+                            height={400}
+                            unoptimized
+                            className="h-full w-full object-cover"
+                          />
+                        </button>
+                        <span className="pointer-events-none absolute top-2 left-2 rounded-full bg-black/50 px-2 py-0.5 text-[11px] text-white">
                           {index + 1}
                         </span>
+                        <PhotoZoomHint />
                       </div>
                       <div className="mt-2 flex items-center justify-between gap-1">
                         <button
@@ -1969,6 +2026,17 @@ export function MaterialCollectForm({
           </section>
         ) : null}
       </main>
+
+      {photoViewer ? (
+        <MaterialPhotoViewer
+          items={photoViewer.items}
+          index={photoViewer.index}
+          onIndexChange={(nextIndex) =>
+            setPhotoViewer((prev) => (prev ? { ...prev, index: nextIndex } : prev))
+          }
+          onClose={() => setPhotoViewer(null)}
+        />
+      ) : null}
     </div>
   );
 }
