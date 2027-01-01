@@ -102,14 +102,16 @@ export function LetterMainLoveLetterSection({
               {copy.prompt}
             </p>
           </LetterReveal>
-          <LetterReveal delay={100} className="shrink-0">
-            <LetterPhoto
-              image={image}
-              frame="paper"
-              aspectClass="aspect-[3/4]"
-              sizes="(max-width: 768px) 55vw, 190px"
-              className="w-[168px] md:w-[188px] md:rotate-[2deg]"
-            />
+          <LetterReveal delay={100} className="flex w-full justify-center md:w-auto md:shrink-0 md:justify-end">
+            <div className="w-full max-w-[320px] sm:max-w-[360px] md:w-[240px] md:max-w-none lg:w-[280px]">
+              <LetterPhoto
+                image={image}
+                frame="paper"
+                aspectClass="aspect-[4/5]"
+                sizes="(max-width: 768px) 88vw, 280px"
+                className="md:rotate-[1.5deg]"
+              />
+            </div>
           </LetterReveal>
         </div>
 

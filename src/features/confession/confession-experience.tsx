@@ -23,6 +23,12 @@ import {
   type ConfessionImage,
   type ConfessionPageConfig,
 } from "./confession-config";
+import {
+  collectConfessionLightboxItems,
+  ConfessionBackgroundImage,
+  ConfessionLightboxProvider,
+  useConfessionLightbox,
+} from "./confession-lightbox";
 
 type ResponseState = "pending" | "accepted" | "thinking";
 type AnniversaryStage = "invite" | "picking" | "saved" | "skipped";
@@ -322,23 +328,38 @@ function PhotoCard({
   priority?: boolean;
   zoom?: boolean;
 }) {
+  const lightbox = useConfessionLightbox();
   if (image.show === false || !image.src) return null;
   const caption = image.caption?.trim();
+  const photo = (
+    <Image
+      src={image.src}
+      alt={image.alt}
+      fill
+      unoptimized
+      priority={priority}
+      sizes={sizes}
+      className={`object-cover ${zoom ? "confession-slow-zoom" : ""}`}
+      style={{ objectPosition: image.position ?? "50% 50%" }}
+    />
+  );
   return (
     <figure className={className}>
       <div
         className={`relative overflow-hidden rounded-[24px] bg-[#eadfd4] shadow-[0_28px_60px_-38px_rgba(80,50,35,0.55)] ${aspectClass}`}
       >
-        <Image
-          src={image.src}
-          alt={image.alt}
-          fill
-          unoptimized
-          priority={priority}
-          sizes={sizes}
-          className={`object-cover ${zoom ? "confession-slow-zoom" : ""}`}
-          style={{ objectPosition: image.position ?? "50% 50%" }}
-        />
+        {lightbox ? (
+          <button
+            type="button"
+            onClick={() => lightbox.open(image.src)}
+            aria-label={`查看大图：${image.alt}`}
+            className="group absolute inset-0 block h-full w-full cursor-zoom-in text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--cf-accent)]"
+          >
+            {photo}
+          </button>
+        ) : (
+          photo
+        )}
       </div>
       {caption ? (
         <figcaption className="text-muted mt-3 text-center text-xs leading-6">
@@ -359,6 +380,7 @@ export function ConfessionExperience({
 }) {
   const resolved = useMemo(() => resolveConfessionConfig(config), [config]);
   const { theme, images, copy, options } = resolved;
+  const lightboxItems = useMemo(() => collectConfessionLightboxItems(images), [images]);
   const accepted = copy.ending.accepted;
   const thinking = copy.ending.thinking;
 
@@ -570,10 +592,11 @@ export function ConfessionExperience({
     "text-[11px] font-medium uppercase tracking-[0.28em] text-[var(--cf-accent-deep)]";
 
   return (
-    <div
-      style={rootStyle}
-      className="min-h-dvh w-full overflow-x-hidden bg-[var(--cf-bg)] font-sans text-[var(--cf-text)] antialiased"
-    >
+    <ConfessionLightboxProvider items={lightboxItems}>
+      <div
+        style={rootStyle}
+        className="min-h-dvh w-full overflow-x-hidden bg-[var(--cf-bg)] font-sans text-[var(--cf-text)] antialiased"
+      >
       {hasMusic ? (
         <audio
           ref={audioRef}
@@ -608,22 +631,16 @@ export function ConfessionExperience({
           </p>
         ) : null}
         <div className="absolute inset-0">
-          {images.opening.show !== false && images.opening.src ? (
-            <Image
-              src={images.opening.src}
-              alt={images.opening.alt}
-              fill
-              priority
-              unoptimized
-              sizes="100vw"
-              className="confession-slow-zoom object-cover"
-              style={{ objectPosition: images.opening.position ?? "50% 50%" }}
-            />
-          ) : null}
+          <ConfessionBackgroundImage
+            image={images.opening}
+            sizes="100vw"
+            priority
+            className="confession-slow-zoom object-cover"
+          />
         </div>
         <div
           aria-hidden
-          className="absolute inset-0 bg-gradient-to-t from-[#1d1410]/85 via-[#1d1410]/35 to-[#1d1410]/25 md:bg-gradient-to-r md:from-[#1d1410]/75 md:via-[#1d1410]/30 md:to-transparent"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1d1410]/85 via-[#1d1410]/35 to-[#1d1410]/25 md:bg-gradient-to-r md:from-[#1d1410]/75 md:via-[#1d1410]/30 md:to-transparent"
         />
         <div className="relative z-10 mx-auto w-full max-w-[1120px] px-6 pb-16 pt-32 md:px-10 md:py-24">
           <div className="max-w-xl text-[#fbf1e7]">
@@ -788,21 +805,15 @@ export function ConfessionExperience({
       <section id="feelings" className="scroll-mt-2 px-4 py-16 md:px-8 md:py-24">
         <div className="relative mx-auto max-w-[1120px] overflow-hidden rounded-[28px] bg-[#1e1613] text-[#f7ecdf]">
           <div className="absolute inset-0">
-            {images.rose.show !== false && images.rose.src ? (
-              <Image
-                src={images.rose.src}
-                alt={images.rose.alt}
-                fill
-                unoptimized
-                sizes="(max-width: 1200px) 100vw, 1120px"
-                className="confession-slow-zoom object-cover"
-                style={{ objectPosition: images.rose.position ?? "50% 30%" }}
-              />
-            ) : null}
+            <ConfessionBackgroundImage
+              image={images.rose}
+              sizes="(max-width: 1200px) 100vw, 1120px"
+              className="confession-slow-zoom object-cover"
+            />
           </div>
           <div
             aria-hidden
-            className="absolute inset-0 bg-gradient-to-t from-[#170f0c]/92 via-[#170f0c]/50 to-[#170f0c]/20 md:bg-gradient-to-r md:from-[#170f0c]/88 md:via-[#170f0c]/45 md:to-transparent"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#170f0c]/92 via-[#170f0c]/50 to-[#170f0c]/20 md:bg-gradient-to-r md:from-[#170f0c]/88 md:via-[#170f0c]/45 md:to-transparent"
           />
           <div className="relative z-10 flex min-h-[660px] flex-col justify-end p-6 pt-56 sm:min-h-[700px] md:min-h-[680px] md:justify-center md:p-14">
             <div className="max-w-xl">
@@ -1327,6 +1338,7 @@ export function ConfessionExperience({
           {musicHint}
         </div>
       ) : null}
-    </div>
+      </div>
+    </ConfessionLightboxProvider>
   );
 }

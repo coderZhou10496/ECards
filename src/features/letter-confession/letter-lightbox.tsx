@@ -190,7 +190,9 @@ export function LetterLightboxProvider({
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
-  const touchStartX = useRef<number | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const mouseDragRef = useRef<{ x: number; y: number } | null>(null);
+  const gestureHandledRef = useRef(false);
   const opened = activeIndex !== null;
 
   const open = useCallback(
@@ -254,21 +256,62 @@ export function LetterLightboxProvider({
       {opened && activeItem ? (
         <div
           className="fixed inset-0 z-[100] flex flex-col bg-[#2f2620]/94 text-[#fbf3e7] backdrop-blur-sm"
+          style={{ touchAction: "none", overscrollBehavior: "contain" }}
           role="dialog"
           aria-modal="true"
           aria-label={`图片预览：${activeItem.alt}`}
-          onClick={close}
+          onClick={(event) => {
+            if (gestureHandledRef.current) {
+              gestureHandledRef.current = false;
+              return;
+            }
+            if (event.target === event.currentTarget) close();
+          }}
           onTouchStart={(event) => {
-            touchStartX.current = event.touches[0]?.clientX ?? null;
+            const touch = event.touches[0];
+            touchStartRef.current = touch ? { x: touch.clientX, y: touch.clientY } : null;
+            gestureHandledRef.current = false;
+          }}
+          onTouchMove={(event) => {
+            const start = touchStartRef.current;
+            const touch = event.touches[0];
+            if (!start || !touch) return;
+            const dx = touch.clientX - start.x;
+            const dy = touch.clientY - start.y;
+            if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) && event.cancelable) {
+              event.preventDefault();
+            }
           }}
           onTouchEnd={(event) => {
-            const start = touchStartX.current;
-            const end = event.changedTouches[0]?.clientX ?? null;
-            touchStartX.current = null;
-            if (start === null || end === null) return;
-            const delta = end - start;
-            if (Math.abs(delta) > 45) {
-              if (delta < 0) showNext();
+            const start = touchStartRef.current;
+            touchStartRef.current = null;
+            const touch = event.changedTouches[0];
+            if (!start || !touch) return;
+            const dx = touch.clientX - start.x;
+            const dy = touch.clientY - start.y;
+            if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) {
+              gestureHandledRef.current = true;
+              if (dx < 0) showNext();
+              else showPrev();
+            }
+          }}
+          onTouchCancel={() => {
+            touchStartRef.current = null;
+          }}
+          onMouseDown={(event) => {
+            if (event.button !== 0) return;
+            if ((event.target as HTMLElement).closest("button")) return;
+            mouseDragRef.current = { x: event.clientX, y: event.clientY };
+          }}
+          onMouseUp={(event) => {
+            const start = mouseDragRef.current;
+            mouseDragRef.current = null;
+            if (!start) return;
+            const dx = event.clientX - start.x;
+            const dy = event.clientY - start.y;
+            if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)) {
+              gestureHandledRef.current = true;
+              if (dx < 0) showNext();
               else showPrev();
             }
           }}
